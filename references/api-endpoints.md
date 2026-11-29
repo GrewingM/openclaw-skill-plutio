@@ -2,8 +2,9 @@
 
 **Base URL**: `https://api.plutio.com/v1.11/` (the only host the CLI talks to; redirects are refused)
 
-The CLI calls only the endpoints below: the token exchange, list/get projects, list/get/create/update
-tasks, and list people. It has no delete command and never calls a delete endpoint.
+The CLI commands use only these endpoints: the token exchange, list projects, list/create/update
+tasks, and list people. The single-project and single-task getters below exist in the client code
+but no command calls them. There is no delete command and no delete endpoint is ever called.
 
 **Authentication**: OAuth 2.0 (app key + secret → access token)
 
@@ -13,30 +14,31 @@ tasks, and list people. It has no delete command and never calls a delete endpoi
 
 ### Generate Access Token
 
-```
-POST /tokens
-Content-Type: application/json
+OAuth 2.0 client-credentials exchange, form-encoded. The app key and secret go only in this request
+body, never in a URL:
 
-{
-  "appKey": "YOUR_APP_KEY",
-  "secret": "YOUR_SECRET",
-  "subdomain": "your-subdomain"
-}
+```
+POST /oauth/token
+Content-Type: application/x-www-form-urlencoded
+Business: your-subdomain
+
+client_id=YOUR_APP_KEY&client_secret=YOUR_SECRET&grant_type=client_credentials
 ```
 
 **Response** (200 OK):
 ```json
 {
-  "accessToken": "token_string",
-  "expiresIn": 3600,
-  "tokenType": "Bearer"
+  "access_token": "token_string",
+  "expires_in": 3600
 }
 ```
 
+(Some responses name it `accessToken`; the CLI accepts both.)
+
 **Headers for subsequent requests**:
 ```
-Authorization: Bearer {accessToken}
-YOUR_PLUTIO_SUBDOMAIN: your-subdomain
+Authorization: Bearer {access_token}
+Business: your-subdomain
 ```
 
 ---
@@ -75,6 +77,8 @@ GET /projects?skip=0&limit=50
 ```
 
 ### Get Single Project
+
+*Client method only: no CLI command calls it.*
 
 ```
 GET /projects/{projectId}
@@ -126,6 +130,8 @@ GET /tasks?projectId={projectId}&skip=0&limit=50
 ```
 
 ### Get Single Task
+
+*Client method only: no CLI command calls it.*
 
 ```
 GET /tasks/{taskId}

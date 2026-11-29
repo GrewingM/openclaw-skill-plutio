@@ -69,7 +69,7 @@ Run the CLI as `python3 {baseDir}/scripts/plutio-cli.py [--subdomain NAME] [--js
 | `update-task` | `--task-id ID [--title T] [--description D] [--status S] [--priority P] [--assignee-id ID] [--due-date YYYY-MM-DD] [--custom-fields JSON]` | Needs the go-ahead; `--status closed` closes a task |
 | `list-people` | `[--skip N] [--limit N]` | Names, emails and IDs of workspace members |
 
-Values are checked before any request (IDs, dates, status and priority, JSON for custom fields); error messages never repeat what was typed.
+Values are checked before any request (IDs, dates, status and priority, JSON for custom fields); those local argument and validation errors never repeat what was typed. Errors returned by the Plutio API are printed as Plutio sends them (HTTP status and error text), which may quote submitted values: check them before sharing.
 
 ## Quick Start
 

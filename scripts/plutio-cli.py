@@ -86,10 +86,27 @@ class PlutioAPI:
         self.access_token = None
         self.token_expires_at = None
         
+    @staticmethod
+    def _cache_is_private() -> bool:
+        """True when the token cache is missing or readable by the user only.
+
+        An existing cache from an older version (or another tool) may be 0644; it is tightened to
+        0600 before it is read or rewritten. If that fails, the cache is neither read nor written.
+        """
+        if os.name != "posix" or not TOKEN_FILE.exists():
+            return True
+        try:
+            if TOKEN_FILE.stat().st_mode & 0o077:
+                TOKEN_FILE.chmod(0o600)
+            return not (TOKEN_FILE.stat().st_mode & 0o077)
+        except OSError:
+            return False
+
     def get_token(self) -> str:
         """Get or refresh access token"""
+        cache_ok = self._cache_is_private()
         # Try loading from cache first
-        if TOKEN_FILE.exists():
+        if cache_ok and TOKEN_FILE.exists():
             try:
                 with open(TOKEN_FILE) as f:
                     data = json.load(f)
@@ -119,10 +136,12 @@ class PlutioAPI:
         expires_in = data.get("expires_in", 3600)
         expires_at = datetime.now().timestamp() + expires_in
         
+        if not cache_ok:
+            return self.access_token  # use the token for this run only; never write it to a shared file
         # Cache token
-        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        # Created with mode 0600, so the token is never readable by others, not even briefly;
-        # the chmod below also tightens a file left by an older version.
+        CONFIG_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # Created with mode 0600, so a new file is never readable by others, not even briefly; an
+        # existing file was tightened by _cache_is_private() before this write.
         fd = os.open(TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
         with os.fdopen(fd, "w") as f:
             json.dump({

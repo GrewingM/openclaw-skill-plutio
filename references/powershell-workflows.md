@@ -76,7 +76,8 @@ python3 $cli update-task --task-id "TASK_ID" --custom-fields '{"status_custom":"
 ## Checking for errors
 
 `python3` sets `$LASTEXITCODE`: 0 on success, 1 for an API error, 2 for missing credentials or an
-invalid argument. Messages never contain the credentials or the values you passed.
+invalid argument. Messages never contain the credentials. Local argument errors never repeat the
+values you passed; errors from the Plutio API are shown as Plutio returns them and may quote them.
 
 ```powershell
 python3 $cli list-projects

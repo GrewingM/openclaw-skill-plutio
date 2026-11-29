@@ -8,7 +8,9 @@ In response to the ClawHub security audit of 2.0.0.
   before it. Most documented examples put them after the command, where the CLI rejected them
   with "Invalid arguments". A value given before the command is kept unless repeated after it.
 - The token cache `~/.config/plutio/token.json` is created with mode 0600 instead of being
-  created first and restricted afterwards.
+  created first and restricted afterwards. An existing cache that others can read (left by an
+  older version) is tightened to 0600 before it is read or rewritten; if that fails, the token is
+  used for that run only and not cached. The config folder is created with mode 0700.
 - Docs describe what the skill really does:
   - SKILL.md gets a "What the skill accesses" section (Plutio API only, the environment variables, the
     token file) and says that `list-people` returns members' names, emails and IDs;
