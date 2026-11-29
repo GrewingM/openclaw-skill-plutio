@@ -387,32 +387,91 @@ class CredentialError(Exception):
 
 
 class SafeArgumentParser(argparse.ArgumentParser):
-    """argparse echoes unrecognized arguments, values included. Don't."""
+    """argparse quotes user input in its errors (values, unknown flags, prefixes). Replace every
+    parser error with fixed text that names only options this parser itself defines."""
 
     def error(self, message):
-        if message.startswith("unrecognized arguments"):
-            message = "unrecognized arguments (not shown, in case they contain a secret)"
-        # "--unknown VALUE" makes argparse read VALUE as the command and quote it back.
-        message = re.sub(r"invalid choice: '.*?'", "invalid choice (value not shown)", message)
-        # "--flag=VALUE" on a flag without a value (also via prefix matching) quotes VALUE back.
-        message = re.sub(r"ignored explicit argument '.*'", "takes no value (value not shown)", message)
+        defined = set(self._option_string_actions)
+        named = []
+        for token in re.findall(r"--?[A-Za-z][A-Za-z0-9-]*", message):
+            if token in defined and token not in named:
+                named.append(token)
+        detail = f" ({', '.join(named)})" if named else ""
         self.print_usage(sys.stderr)
-        self.exit(2, f"{self.prog}: error: {message}\n")
+        self.exit(2, f"{self.prog}: error: Invalid arguments{detail}. Run with --help.\n")
 
 
 def reject_secret_flags(argv):
     for arg in argv:
-        name = arg.split("=", 1)[0]  # never print what follows "="
+        name = arg.split("=", 1)[0]
         if name == "--credentials-stdin" and arg != name:  # exact flag only, it takes no value
             raise CredentialError(
                 "--credentials-stdin takes no value: credentials are never passed as arguments. "
                 f"Pipe them in on stdin (two lines), or set {ENV_APP_KEY} and {ENV_SECRET}."
             )
         if SECRET_FLAG.match(name):
+            # Fixed text: the matched argument may have a credential glued to it (--secretXYZ).
             raise CredentialError(
-                f"{name} is no longer supported: credentials are never passed as arguments. "
+                "Credential options are not supported: credentials are never passed as arguments. "
                 f"Set {ENV_APP_KEY} and {ENV_SECRET}, or use --credentials-stdin."
             )
+
+
+class ArgumentValueError(Exception):
+    """A value failed its shape check. The message names only the option, never the value."""
+
+
+ID_SHAPE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+SUBDOMAIN_SHAPE = re.compile(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?")
+WORD_SHAPE = re.compile(r"[A-Za-z0-9 _-]{1,50}")  # status, priority
+DATE_SHAPE = re.compile(r"\d{4}-\d{2}-\d{2}")
+CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def validate_args(args, subdomain):
+    """Check every value that goes into a request against a strict shape (exit 2 on failure)."""
+    def bad(option):
+        raise ArgumentValueError(f"Invalid value for {option}. Run with --help.")
+
+    if subdomain is not None and not SUBDOMAIN_SHAPE.fullmatch(subdomain):
+        bad(f"--subdomain / {ENV_SUBDOMAIN}")
+    for attr, option in (("project_id", "--project-id"), ("task_id", "--task-id"), ("board_id", "--board-id"),
+                         ("group_id", "--group-id"), ("assignee_id", "--assignee-id")):
+        value = getattr(args, attr, None)
+        if value is not None and not ID_SHAPE.fullmatch(value):
+            bad(option)
+    label_ids = getattr(args, "label_ids", None)
+    if label_ids is not None and not all(ID_SHAPE.fullmatch(x) for x in label_ids.split(",")):
+        bad("--label-ids")
+    for attr, option, high in (("skip", "--skip", 1_000_000), ("limit", "--limit", 1000)):
+        value = getattr(args, attr, None)
+        if value is not None and not 0 <= value <= high:
+            bad(option)
+    for attr, option in (("status", "--status"), ("priority", "--priority")):
+        value = getattr(args, attr, None)
+        if value is not None and not WORD_SHAPE.fullmatch(value):
+            bad(option)
+    due = getattr(args, "due_date", None)
+    if due is not None:
+        try:
+            if not DATE_SHAPE.fullmatch(due):
+                raise ValueError
+            datetime.strptime(due, "%Y-%m-%d")
+        except ValueError:
+            bad("--due-date")
+    title = getattr(args, "title", None)
+    if title is not None and (not title.strip() or len(title) > 500 or CONTROL_CHARS.search(title) or "\n" in title):
+        bad("--title")
+    description = getattr(args, "description", None)
+    if description is not None and (len(description) > 10000 or CONTROL_CHARS.search(description)):
+        bad("--description")
+    custom = getattr(args, "custom_fields", None)
+    if custom is not None:
+        try:
+            if len(custom) > 10000 or not isinstance(json.loads(custom), dict):
+                raise ValueError
+        except ValueError:
+            bad("--custom-fields")
 
 
 def stdin_is_interactive(stream):
@@ -545,8 +604,9 @@ Examples:
     try:
         if not subdomain:
             raise CredentialError(f"No Plutio subdomain. Pass --subdomain or set {ENV_SUBDOMAIN}.")
+        validate_args(args, subdomain)  # before any credential is read or request is built
         app_key, secret = resolve_credentials(args.credentials_stdin)
-    except CredentialError as e:
+    except (CredentialError, ArgumentValueError) as e:
         print(f"❌ {e}", file=sys.stderr)
         sys.exit(2)
     except (KeyboardInterrupt, EOFError):

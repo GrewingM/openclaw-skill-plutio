@@ -25,6 +25,12 @@ Security: Plutio credentials no longer go on the command line or into chat.
   `read -rs` (bash) and `Read-Host -MaskInput` (PowerShell 7); shell profiles are no longer
   recommended for secrets.
 - Offline tests against a local mock API (`python -m unittest discover -s tests`).
+- Parser errors are replaced with a fixed message ("Invalid arguments. Run with --help."), naming
+  an option only when the parser defines it; rejected credential options are not named either.
+- Values are checked before any request: subdomain, IDs (`--project-id`, `--task-id`,
+  `--board-id`, `--group-id`, `--assignee-id`, `--label-ids`), `--skip`/`--limit` ranges,
+  `--status`/`--priority`, `--due-date` (YYYY-MM-DD), `--title`, `--description` and
+  `--custom-fields` (a JSON object). Rejections exit 2 and name only the option.
 
 ## 1.0.1
 

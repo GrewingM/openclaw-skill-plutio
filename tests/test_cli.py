@@ -119,11 +119,56 @@ class CliTest(unittest.TestCase):
     def test_unknown_flags_never_echo_their_values(self):
         r = self.run_cli(["--subdomain", "s", "--bogus", SECRET, "list-projects"])
         self.assertEqual(r.returncode, 2)
-        self.assertIn("value not shown", r.stderr)
+        self.assertIn("Invalid arguments. Run with --help.", r.stderr)
+        self.assertNotIn("--bogus", r.stderr, "unknown flag names are user input too")
+        self.assert_no_leak(r)
         r = self.run_cli(["--subdomain", "s", "list-projects", "--whatever", SECRET])
         self.assertEqual(r.returncode, 2)
-        self.assertIn("not shown", r.stderr)
+        self.assertIn("Invalid arguments. Run with --help.", r.stderr)
+        self.assertNotIn("--whatever", r.stderr)
         self.assert_no_leak(r)
+
+    def test_parser_errors_are_fixed_text(self):
+        sentinel = "SENTINELparseQ7"
+        env = {"PLUTIO_APP_KEY": APP_KEY, "PLUTIO_SECRET": SECRET}
+        cases = [
+            (["--subdomain", "s", "list-projects", "--limit", sentinel], "(--limit)"),      # type conversion
+            (["--subdomain", "s", f"--json=x'{sentinel}", "list-projects"], "(--json)"),    # quoted value
+            (["--subdomain", "s", f"--jso=x'{sentinel}", "list-projects"], "(--json)"),     # prefix + quote
+            (["--subdomain", "s", f"--secret{sentinel}secret", "list-projects"], "Credential options are not supported"),
+            (["--subdomain", "s", f"--cred{sentinel}", "list-projects"], "Invalid arguments. Run with --help."),
+            (["--subdomain", "s", f"x'{sentinel}"], "Invalid arguments. Run with --help."),  # invalid command
+        ]
+        for args, expected in cases:
+            r = self.run_cli(args, env=env)
+            self.assertEqual(r.returncode, 2, args)
+            self.assertIn(expected, r.stderr, args)
+            self.assertNotIn(sentinel, r.stdout, args)
+            self.assertNotIn(sentinel, r.stderr, args)
+            self.assert_no_leak(r)
+        self.assertEqual(MockPlutio.requests, [])
+
+    def test_request_values_are_shape_checked_before_any_request(self):
+        sentinel = "SENTINELshapeQ5"
+        env = {"PLUTIO_APP_KEY": APP_KEY, "PLUTIO_SECRET": SECRET}
+        cases = [
+            (["--subdomain", f"s/{sentinel}", "list-projects"], "--subdomain"),
+            (["--subdomain", "s", "list-tasks", "--project-id", f"../{sentinel}?x=1"], "--project-id"),
+            (["--subdomain", "s", "update-task", "--task-id", f"{sentinel}/x", "--title", "t"], "--task-id"),
+            (["--subdomain", "s", "create-task", "--title", "t", "--due-date", f"{sentinel}"], "--due-date"),
+            (["--subdomain", "s", "create-task", "--title", "t", "--label-ids", f"a,b/{sentinel}"], "--label-ids"),
+            (["--subdomain", "s", "create-task", "--title", "t", "--custom-fields", f"[\"{sentinel}\"]"], "--custom-fields"),
+            (["--subdomain", "s", "list-people", "--limit", "-1"], "--limit"),
+        ]
+        for args, option in cases:
+            r = self.run_cli(args, env=env)
+            self.assertEqual(r.returncode, 2, args)
+            self.assertIn(f"Invalid value for {option}", r.stderr, args)
+            self.assertNotIn(sentinel, r.stdout + r.stderr, args)
+        r = self.run_cli(["list-projects"], env={**env, "PLUTIO_SUBDOMAIN": f"bad?{sentinel}"})
+        self.assertEqual(r.returncode, 2)
+        self.assertNotIn(sentinel, r.stdout + r.stderr)
+        self.assertEqual(MockPlutio.requests, [])
 
     def test_flag_with_explicit_value_is_refused_and_not_echoed(self):
         # argparse's own message would be "ignored explicit argument 'SENTINEL'"
