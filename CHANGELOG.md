@@ -12,6 +12,8 @@ Security: Plutio credentials no longer go on the command line or into chat.
   `--app-key …` and `--secret …` from your commands and set the environment variables.
 - `--subdomain` is optional when `PLUTIO_SUBDOMAIN` is set.
 - argparse error messages no longer echo unrecognized arguments or invalid values.
+- `--credentials-stdin` is accepted only as the exact argument; `--credentials-stdin=...` (or any
+  flag given a value it doesn't take) is refused with exit code 2 without repeating the value.
 - On Windows, a NUL stdin is no longer mistaken for a terminal, so the CLI cannot hang on a prompt.
 - HTTP uses `urllib.request` instead of the third-party `requests` package, so the CLI really is
   standard library only, as the README said. Requests now have a 30-second timeout.

@@ -394,6 +394,8 @@ class SafeArgumentParser(argparse.ArgumentParser):
             message = "unrecognized arguments (not shown, in case they contain a secret)"
         # "--unknown VALUE" makes argparse read VALUE as the command and quote it back.
         message = re.sub(r"invalid choice: '.*?'", "invalid choice (value not shown)", message)
+        # "--flag=VALUE" on a flag without a value (also via prefix matching) quotes VALUE back.
+        message = re.sub(r"ignored explicit argument '.*'", "takes no value (value not shown)", message)
         self.print_usage(sys.stderr)
         self.exit(2, f"{self.prog}: error: {message}\n")
 
@@ -401,6 +403,11 @@ class SafeArgumentParser(argparse.ArgumentParser):
 def reject_secret_flags(argv):
     for arg in argv:
         name = arg.split("=", 1)[0]  # never print what follows "="
+        if name == "--credentials-stdin" and arg != name:  # exact flag only, it takes no value
+            raise CredentialError(
+                "--credentials-stdin takes no value: credentials are never passed as arguments. "
+                f"Pipe them in on stdin (two lines), or set {ENV_APP_KEY} and {ENV_SECRET}."
+            )
         if SECRET_FLAG.match(name):
             raise CredentialError(
                 f"{name} is no longer supported: credentials are never passed as arguments. "

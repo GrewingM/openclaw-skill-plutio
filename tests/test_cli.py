@@ -125,6 +125,17 @@ class CliTest(unittest.TestCase):
         self.assertIn("not shown", r.stderr)
         self.assert_no_leak(r)
 
+    def test_flag_with_explicit_value_is_refused_and_not_echoed(self):
+        # argparse's own message would be "ignored explicit argument 'SENTINEL'"
+        sentinel = "SENTINELcredZQ9"
+        for flag in ("--credentials-stdin", "--credentials", "--json"):  # exact, prefix, other flag
+            r = self.run_cli(["--subdomain", "s", f"{flag}={sentinel}", "list-projects"], stdin=f"{APP_KEY}\n{SECRET}\n")
+            self.assertEqual(r.returncode, 2, flag)
+            self.assertNotIn(sentinel, r.stdout, flag)
+            self.assertNotIn(sentinel, r.stderr, flag)
+            self.assert_no_leak(r)
+        self.assertEqual(MockPlutio.requests, [])
+
     def test_no_credentials_and_no_terminal_fails_fast(self):
         r = self.run_cli(["--subdomain", "s", "list-projects"])
         self.assertEqual(r.returncode, 2)
