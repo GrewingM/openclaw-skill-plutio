@@ -240,6 +240,23 @@ class CliTest(unittest.TestCase):
         self.assertEqual(json.loads(post[-1]["body"]), preview["change"])
         self.assert_no_leak(r)
 
+    def test_unicode_values_never_crash_preview_hash_or_plain_writes(self):
+        env = {"PLUTIO_APP_KEY": APP_KEY, "PLUTIO_SECRET": SECRET}
+        surrogate = r'{"note":"\ud800"}'  # valid JSON; decodes to a lone surrogate
+        upd = ["--subdomain", "acme", "update-task", "--task-id", "t1", "--custom-fields", surrogate]
+        r = self.run_cli(upd + ["--dry-run"], devnull_stdin=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        code = json.loads(r.stdout)["confirm"]
+        r = self.run_cli(upd + ["--confirm", code], env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = self.run_cli(upd, env=env)  # plain write, neither flag: unaffected
+        self.assertEqual(r.returncode, 0, r.stderr)
+        # non-Latin title on a legacy console encoding
+        r = self.run_cli(["--subdomain", "acme", "create-task", "--title", "任务", "--board-id", "b1",
+                          "--group-id", "g1", "--dry-run"], env={"PYTHONIOENCODING": "cp1252"}, devnull_stdin=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout)["change"]["title"], "任务")
+
     def test_confirm_must_look_like_a_code(self):
         r = self.run_cli(["--subdomain", "acme", "update-task", "--task-id", "t1", "--status", "closed",
                           "--confirm", "not-a-code-SENTINEL"], devnull_stdin=True)

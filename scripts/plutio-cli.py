@@ -363,7 +363,8 @@ def write_request(args):
 
 def change_code(subdomain, request):
     """Short code that identifies one exact change (workspace, method, path, body)."""
-    blob = json.dumps([subdomain, *request], sort_keys=True, ensure_ascii=False)
+    # ASCII-escaped, so any accepted value (non-Latin text, a lone surrogate in custom-field JSON) hashes.
+    blob = json.dumps([subdomain, *request], sort_keys=True, ensure_ascii=True)
     return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:12]
 
 
@@ -703,14 +704,14 @@ def main():
         if not subdomain:
             raise CredentialError(f"No Plutio subdomain. Pass --subdomain or set {ENV_SUBDOMAIN}.")
         validate_args(args, subdomain)  # before any credential is read or request is built
-        if args.command in ("create-task", "update-task"):
+        if args.command in ("create-task", "update-task") and (args.dry_run or args.confirm is not None):
             request = write_request(args)
             code = change_code(subdomain, request)
             if args.dry_run:
                 # The change the user is asked to approve. No credentials are read, nothing is sent.
                 method, path, body = request
                 print(json.dumps({"dry_run": True, "workspace": subdomain, "method": method, "path": path,
-                                  "change": body, "confirm": code}, indent=2, ensure_ascii=False))
+                                  "change": body, "confirm": code}, indent=2, ensure_ascii=True))
                 sys.exit(0)
             if args.confirm is not None and args.confirm != code:
                 raise ArgumentValueError("This change differs from the one confirmed with --confirm "
