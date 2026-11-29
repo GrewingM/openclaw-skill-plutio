@@ -1,0 +1,2 @@
+# Keep LF line ends in every checkout, Windows included, so the ClawHub package matches GitHub byte for byte.
+* text=auto eol=lf
