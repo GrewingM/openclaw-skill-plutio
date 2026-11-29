@@ -1,0 +1,8 @@
+# Not part of the ClawHub package (ClawHub publishes every skill as MIT-0)
+LICENSE
+.gitignore
+# Development only: not needed to run the skill
+tests/
+.ruff_cache/
+__pycache__/
+*.pyc
