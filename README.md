@@ -18,7 +18,7 @@ openclaw skills install @grewingm/plutio
 | `update-task` | Change or close a task, within what the Plutio API allows |
 | `list-people` | Team members |
 
-The CLI is a single Python 3 script, `scripts/plutio-cli.py`, standard library only. It exchanges the Plutio app key and secret for a short-lived access token and caches the token locally.
+The CLI is a single Python 3 script, `scripts/plutio-cli.py`, standard library only (HTTP through `urllib.request`; nothing to `pip install`). It exchanges the Plutio app key and secret for a short-lived access token and caches the token locally.
 
 ## Setup
 

@@ -8,13 +8,49 @@ import json
 import argparse
 import os
 from pathlib import Path
-import requests
+import urllib.error
+import urllib.parse
+import urllib.request
 from datetime import datetime
 import hashlib
 
 # Config file location
 CONFIG_DIR = Path.home() / ".config" / "plutio"
 TOKEN_FILE = CONFIG_DIR / "token.json"
+HTTP_TIMEOUT = 30
+USER_AGENT = "plutio-cli (OpenClaw skill)"
+
+
+class PlutioHTTPError(Exception):
+    """Non-2xx response from the Plutio API."""
+
+    def __init__(self, status: int, body: str):
+        super().__init__(f"HTTP {status}")
+        self.status = status
+        self.body = body
+
+
+def http_request(method: str, url: str, headers: dict = None, params: dict = None,
+                 json_body=None, form: dict = None):
+    """Send one request with the standard library and return the decoded JSON body."""
+    if params:
+        url = f"{url}?{urllib.parse.urlencode(params)}"
+    data = None
+    if json_body is not None:
+        data = json.dumps(json_body).encode("utf-8")
+    elif form is not None:
+        data = urllib.parse.urlencode(form).encode("utf-8")
+    req = urllib.request.Request(url, data=data, method=method)
+    req.add_header("User-Agent", USER_AGENT)
+    req.add_header("Accept", "application/json")
+    for key, value in (headers or {}).items():
+        req.add_header(key, value)
+    try:
+        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+            body = resp.read().decode("utf-8")
+    except urllib.error.HTTPError as e:
+        raise PlutioHTTPError(e.code, e.read().decode("utf-8", "replace")) from None
+    return json.loads(body) if body else None
 
 class PlutioAPI:
     """Plutio REST API client"""
@@ -55,9 +91,7 @@ class PlutioAPI:
             "Business": self.subdomain
         }
         
-        resp = requests.post(self.OAUTH_ENDPOINT, data=payload, headers=headers)
-        resp.raise_for_status()
-        data = resp.json()
+        data = http_request("POST", self.OAUTH_ENDPOINT, headers=headers, form=payload)
         
         # Response has both accessToken and access_token
         self.access_token = data.get("access_token") or data.get("accessToken")
@@ -97,18 +131,14 @@ class PlutioAPI:
         """List all projects"""
         url = f"{self.BASE_URL}/projects"
         params = {"skip": skip, "limit": limit}
-        resp = requests.get(url, headers=self._headers(), params=params)
-        resp.raise_for_status()
-        data = resp.json()
+        data = http_request("GET", url, headers=self._headers(), params=params)
         # API returns list directly, not wrapped in {data: [...]}
         return data if isinstance(data, list) else data.get("data", [])
     
     def get_project(self, project_id: str) -> dict:
         """Get single project"""
         url = f"{self.BASE_URL}/projects/{project_id}"
-        resp = requests.get(url, headers=self._headers())
-        resp.raise_for_status()
-        return resp.json()
+        return http_request("GET", url, headers=self._headers())
     
     def list_tasks(self, project_id: str, skip: int = 0, limit: int = 50, status: str = None) -> list:
         """List tasks in a project"""
@@ -117,18 +147,14 @@ class PlutioAPI:
         if status:
             params["status"] = status
         
-        resp = requests.get(url, headers=self._headers(), params=params)
-        resp.raise_for_status()
-        data = resp.json()
+        data = http_request("GET", url, headers=self._headers(), params=params)
         # API returns list directly
         return data if isinstance(data, list) else data.get("data", [])
     
     def get_task(self, task_id: str) -> dict:
         """Get single task"""
         url = f"{self.BASE_URL}/tasks/{task_id}"
-        resp = requests.get(url, headers=self._headers())
-        resp.raise_for_status()
-        return resp.json()
+        return http_request("GET", url, headers=self._headers())
     
     def create_task(self, title: str, task_board_id: str = None, task_group_id: str = None, **kwargs) -> dict:
         """Create a task
@@ -163,9 +189,7 @@ class PlutioAPI:
         if "custom_fields" in kwargs:
             payload["customFields"] = kwargs["custom_fields"]
         
-        resp = requests.post(url, headers=self._headers(), json=payload)
-        resp.raise_for_status()
-        return resp.json()
+        return http_request("POST", url, headers=self._headers(), json_body=payload)
     
     def update_task(self, task_id: str, **kwargs) -> dict:
         """Update a task"""
@@ -188,17 +212,13 @@ class PlutioAPI:
             if cli_key in kwargs:
                 payload[api_key] = kwargs[cli_key]
         
-        resp = requests.put(url, headers=self._headers(), json=payload)
-        resp.raise_for_status()
-        return resp.json()
+        return http_request("PUT", url, headers=self._headers(), json_body=payload)
     
     def list_people(self, skip: int = 0, limit: int = 50) -> list:
         """List all people/users in workspace"""
         url = f"{self.BASE_URL}/people"
         params = {"skip": skip, "limit": limit}
-        resp = requests.get(url, headers=self._headers(), params=params)
-        resp.raise_for_status()
-        data = resp.json()
+        data = http_request("GET", url, headers=self._headers(), params=params)
         # API returns list directly
         return data if isinstance(data, list) else data.get("data", [])
 
@@ -419,12 +439,12 @@ Examples:
     
     try:
         args.func(args)
-    except requests.exceptions.HTTPError as e:
-        print(f"❌ API Error: {e.response.status_code}", file=sys.stderr)
+    except PlutioHTTPError as e:
+        print(f"❌ API Error: {e.status}", file=sys.stderr)
         try:
-            error_data = e.response.json()
+            error_data = json.loads(e.body)
             print(f"   {error_data.get('error', 'Unknown error')}", file=sys.stderr)
-        except:
+        except (ValueError, AttributeError):
             print(f"   {e}", file=sys.stderr)
         sys.exit(1)
     except Exception as e:
