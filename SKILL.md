@@ -3,6 +3,7 @@ name: plutio
 description: Manage Plutio projects and tasks. Use when you need to create, update, close, or query tasks and projects in Plutio (task/project management platform). Supports listing projects, viewing tasks, creating tasks with full field support, updating task details (status, description, assignee, priority, dates), and closing tasks.
 metadata:
   openclaw:
+    homepage: https://github.com/GrewingM/openclaw-skill-plutio
     requires:
       bins: ["python3"]
     config:
