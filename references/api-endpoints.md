@@ -1,6 +1,9 @@
 # Plutio API Endpoints Reference
 
-**Base URL**: `https://api.plutio.com/v1.8/`
+**Base URL**: `https://api.plutio.com/v1.11/` (the only host the CLI talks to; redirects are refused)
+
+The CLI calls only the endpoints below: the token exchange, list/get projects, list/get/create/update
+tasks, and list people. It has no delete command and never calls a delete endpoint.
 
 **Authentication**: OAuth 2.0 (app key + secret → access token)
 
@@ -200,14 +203,6 @@ Content-Type: application/json
 }
 ```
 
-### Delete Task
-
-```
-DELETE /tasks/{taskId}
-```
-
-**Response** (204 No Content)
-
 ---
 
 ## People (Users)
@@ -235,12 +230,6 @@ GET /people?skip=0&limit=50
   ],
   "total": 5
 }
-```
-
-### Get Single Person
-
-```
-GET /people/{personId}
 ```
 
 ---

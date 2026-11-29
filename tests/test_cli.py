@@ -154,6 +154,40 @@ class CliTest(unittest.TestCase):
             self.assert_no_leak(r)
         self.assertEqual(MockPlutio.requests, [])
 
+    def test_global_options_work_after_the_command_too(self):
+        env = {"PLUTIO_APP_KEY": APP_KEY, "PLUTIO_SECRET": SECRET}
+        r = self.run_cli(["list-projects", "--subdomain", "acme", "--json"], env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout)[0]["_id"], "p1")
+        self.assertEqual(MockPlutio.requests[-1]["business"], "acme")
+        # a value given before the command is kept when the command does not repeat it
+        MockPlutio.requests.clear()
+        r = self.run_cli(["--subdomain", "first", "--json", "list-tasks", "--project-id", "p1"], env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(MockPlutio.requests[-1]["business"], "first")
+        json.loads(r.stdout)
+        self.assert_no_leak(r)
+
+    @unittest.skipUnless(os.name == "posix", "POSIX file modes")
+    def test_token_cache_is_created_private(self):
+        old = os.umask(0o022)
+        try:
+            r = self.run_cli(["--subdomain", "acme", "list-projects"],
+                             env={"PLUTIO_APP_KEY": APP_KEY, "PLUTIO_SECRET": SECRET})
+        finally:
+            os.umask(old)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        token = Path(self.home) / ".config" / "plutio" / "token.json"
+        self.assertEqual(token.stat().st_mode & 0o777, 0o600)
+        self.assertNotIn(APP_KEY, token.read_text())
+        self.assertNotIn(SECRET, token.read_text())
+
+    def test_token_cache_open_uses_mode_0600(self):
+        # Platform-independent check of the same fix: the file is opened with mode 0600.
+        src = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("os.open(TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)", src)
+        self.assertNotIn('open(TOKEN_FILE, "w")', src)
+
     def test_unknown_flags_never_echo_their_values(self):
         r = self.run_cli(["--subdomain", "s", "--bogus", SECRET, "list-projects"])
         self.assertEqual(r.returncode, 2)
