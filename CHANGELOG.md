@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.1.0 (2026-11-29)
+
+In response to the ClawHub security audit of 2.0.0.
+
+- `--subdomain`, `--json` and `--credentials-stdin` are accepted after the command as well as
+  before it. Most documented examples put them after the command, where the CLI rejected them
+  with "Invalid arguments". A value given before the command is kept unless repeated after it.
+- The token cache `~/.config/plutio/token.json` is created with mode 0600 instead of being
+  created first and restricted afterwards. An existing cache that others can read (left by an
+  older version) is tightened to 0600 before it is read or rewritten; if that fails, the token is
+  used for that run only and not cached. The config folder is created with mode 0700.
+- Docs describe what the skill really does:
+  - SKILL.md gets a "What the skill accesses" section (Plutio API only, the environment variables, the
+    token file) and says that `list-people` returns members' names, emails and IDs;
+  - creating or changing tasks needs the user's go-ahead, with one confirmation for a list of tasks;
+  - the description no longer promises "full field support" for task creation.
+- Examples rewritten with options the CLI accepts. The Matrix notification example (which sent task
+  titles to a hard-coded recipient), the Task Scheduler job and the personal subdomain and paths are
+  gone. No workflow sends data anywhere except the Plutio API.
+- `references/api-endpoints.md`: base URL corrected to v1.11 (it said v1.8); the delete and
+  get-person endpoints, which the CLI never calls, are no longer documented.
+- SKILL.md declares the capabilities the CLI uses (`permissions: env, network, file_read, file_write`).
+- Tests: every CLI call in the docs is checked against the real parser; options after the command;
+  token file mode.
+
 ## 2.0.0 (2026-11-29)
 
 Security: Plutio credentials no longer go on the command line or into chat.

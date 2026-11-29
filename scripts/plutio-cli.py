@@ -86,10 +86,27 @@ class PlutioAPI:
         self.access_token = None
         self.token_expires_at = None
         
+    @staticmethod
+    def _cache_is_private() -> bool:
+        """True when the token cache is missing or readable by the user only.
+
+        An existing cache from an older version (or another tool) may be 0644; it is tightened to
+        0600 before it is read or rewritten. If that fails, the cache is neither read nor written.
+        """
+        if os.name != "posix" or not TOKEN_FILE.exists():
+            return True
+        try:
+            if TOKEN_FILE.stat().st_mode & 0o077:
+                TOKEN_FILE.chmod(0o600)
+            return not (TOKEN_FILE.stat().st_mode & 0o077)
+        except OSError:
+            return False
+
     def get_token(self) -> str:
         """Get or refresh access token"""
+        cache_ok = self._cache_is_private()
         # Try loading from cache first
-        if TOKEN_FILE.exists():
+        if cache_ok and TOKEN_FILE.exists():
             try:
                 with open(TOKEN_FILE) as f:
                     data = json.load(f)
@@ -119,9 +136,14 @@ class PlutioAPI:
         expires_in = data.get("expires_in", 3600)
         expires_at = datetime.now().timestamp() + expires_in
         
+        if not cache_ok:
+            return self.access_token  # use the token for this run only; never write it to a shared file
         # Cache token
-        CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        with open(TOKEN_FILE, "w") as f:
+        CONFIG_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # Created with mode 0600, so a new file is never readable by others, not even briefly; an
+        # existing file was tightened by _cache_is_private() before this write.
+        fd = os.open(TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
             json.dump({
                 "token": self.access_token,
                 "expires_at": expires_at,
@@ -563,7 +585,7 @@ def hidden_prompt(prompt):
             ) from None
 
 
-def main():
+def build_parser():
     parser = SafeArgumentParser(
         description="Plutio API CLI - Manage projects and tasks",
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -585,17 +607,25 @@ Examples:
                         help="Read the app key and the secret from stdin, one per line")
     parser.add_argument("--json", action="store_true", help="Output as JSON")
     
+    # The same three options are also accepted after the command (`list-tasks ... --json`), as the
+    # docs show them. SUPPRESS keeps a value given before the command when it is not repeated after.
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--subdomain", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
+    common.add_argument("--credentials-stdin", action="store_true", default=argparse.SUPPRESS,
+                        help=argparse.SUPPRESS)
+    common.add_argument("--json", action="store_true", default=argparse.SUPPRESS, help=argparse.SUPPRESS)
+
     subparsers = parser.add_subparsers(dest="command", help="Command to run")
     
     # list-projects
-    sp = subparsers.add_parser("list-projects", help="List all projects")
+    sp = subparsers.add_parser("list-projects", parents=[common], help="List all projects")
     sp.add_argument("--skip", type=int, default=0, help="Skip N items")
     sp.add_argument("--limit", type=int, default=50, help="Limit to N items")
     sp.add_argument("--active-only", action="store_true", help="Show only 'In progress' projects")
     sp.set_defaults(func=cmd_list_projects)
     
     # list-tasks
-    sp = subparsers.add_parser("list-tasks", help="List tasks in a project")
+    sp = subparsers.add_parser("list-tasks", parents=[common], help="List tasks in a project")
     sp.add_argument("--project-id", required=True, help="Project ID")
     sp.add_argument("--skip", type=int, default=0, help="Skip N items")
     sp.add_argument("--limit", type=int, default=50, help="Limit to N items")
@@ -603,7 +633,7 @@ Examples:
     sp.set_defaults(func=cmd_list_tasks)
     
     # create-task
-    sp = subparsers.add_parser("create-task", help="Create a new task")
+    sp = subparsers.add_parser("create-task", parents=[common], help="Create a new task")
     sp.add_argument("--title", required=True, help="Task title")
     sp.add_argument("--board-id", help="Task board ID (required to appear in UI)")
     sp.add_argument("--group-id", help="Task group/column ID (required to appear in UI)")
@@ -616,7 +646,7 @@ Examples:
     sp.set_defaults(func=cmd_create_task)
     
     # update-task
-    sp = subparsers.add_parser("update-task", help="Update an existing task")
+    sp = subparsers.add_parser("update-task", parents=[common], help="Update an existing task")
     sp.add_argument("--task-id", required=True, help="Task ID")
     sp.add_argument("--title", help="Task title")
     sp.add_argument("--description", help="Task description")
@@ -628,11 +658,15 @@ Examples:
     sp.set_defaults(func=cmd_update_task)
     
     # list-people
-    sp = subparsers.add_parser("list-people", help="List all people in workspace")
+    sp = subparsers.add_parser("list-people", parents=[common], help="List all people in workspace")
     sp.add_argument("--skip", type=int, default=0, help="Skip N items")
     sp.add_argument("--limit", type=int, default=50, help="Limit to N items")
     sp.set_defaults(func=cmd_list_people)
-    
+    return parser
+
+
+def main():
+    parser = build_parser()
     try:
         reject_secret_flags(sys.argv[1:])
     except CredentialError as e:
