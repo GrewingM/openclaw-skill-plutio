@@ -20,11 +20,15 @@ python3 $cli list-projects
 Without the variables, the CLI asks with a hidden prompt, or reads two lines (app key, then secret)
 from stdin with `--credentials-stdin`.
 
+Each `list-*` call returns one page (50 items by default, `--limit` up to 1000). The workflows
+below use `--limit 1000`; for larger projects, repeat with `--skip 1000`, ... until a page comes
+back shorter, or say that the result covers only the first page.
+
 ## Workflow 1: Today's open tasks in a project
 
 ```powershell
 $today = Get-Date -Format "yyyy-MM-dd"
-$tasks = python3 $cli list-tasks --project-id "PROJECT_ID" --status open --json | ConvertFrom-Json
+$tasks = python3 $cli list-tasks --project-id "PROJECT_ID" --limit 1000 --status open --json | ConvertFrom-Json
 $tasks | Where-Object { "$($_.dueDate)".StartsWith($today) } | Select-Object -ExpandProperty title
 ```
 
@@ -40,7 +44,7 @@ python3 $cli create-task --title "Prepare notes for the client meeting" `
 ## Workflow 3: Close several tasks, with one confirmation
 
 ```powershell
-$open = python3 $cli list-tasks --project-id "PROJECT_ID" --status open --json | ConvertFrom-Json
+$open = python3 $cli list-tasks --project-id "PROJECT_ID" --limit 1000 --status open --json | ConvertFrom-Json
 $open | Where-Object priority -eq "high" | Select-Object _id, title    # show this list to the user
 
 # after the user has confirmed exactly these IDs:
@@ -63,7 +67,7 @@ if ($person) { python3 $cli update-task --task-id "TASK_ID" --assignee-id $perso
 ## Workflow 5: High-priority summary for the user
 
 ```powershell
-$tasks = python3 $cli list-tasks --project-id "PROJECT_ID" --status open --json | ConvertFrom-Json
+$tasks = python3 $cli list-tasks --project-id "PROJECT_ID" --limit 1000 --status open --json | ConvertFrom-Json
 $tasks | Where-Object priority -eq "high" | ForEach-Object { "- $($_.title)" }
 ```
 

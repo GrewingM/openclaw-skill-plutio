@@ -37,7 +37,7 @@ Integrate with [Plutio](https://plutio.com/) for project and task management via
 - **Plutio workspace** (the subdomain you configure): projects, tasks, and people. `list-people` returns workspace members' names, email addresses and IDs; use it only to find the person a task should be assigned to, and don't repeat email addresses unless the user asks for them.
 - **Network:** only `https://api.plutio.com/v1.11` (redirects are refused, so the token never goes anywhere else).
 - **Environment:** `PLUTIO_SUBDOMAIN`, `PLUTIO_APP_KEY`, `PLUTIO_SECRET`.
-- **Local file:** `~/.config/plutio/token.json`, created readable only by your user. It holds the short-lived access token (about one hour), its expiry and a SHA-256 hash of the credentials (to notice when they change). The app key and secret themselves are never written to disk.
+- **Local file:** `~/.config/plutio/token.json`. On Linux and macOS it is created with mode 0600 (readable only by your user) and an existing looser file is tightened first; on Windows file modes don't apply, so it gets the permissions of your user profile folder, which other standard users can't read by default. It holds the short-lived access token (about one hour), its expiry and a SHA-256 hash of the credentials (to notice when they change). The app key and secret themselves are never written to disk.
 - It sends nothing anywhere else: no messages, notifications or uploads.
 
 ## Changes need the user's go-ahead
@@ -68,6 +68,8 @@ Run the CLI as `python3 {baseDir}/scripts/plutio-cli.py [--subdomain NAME] [--js
 | `create-task` | `--title T [--board-id ID] [--group-id ID] [--status S] [--priority P] [--assignee-id ID] [--due-date YYYY-MM-DD] [--label-ids A,B] [--custom-fields JSON]` | Needs the go-ahead; see the notes below |
 | `update-task` | `--task-id ID [--title T] [--description D] [--status S] [--priority P] [--assignee-id ID] [--due-date YYYY-MM-DD] [--custom-fields JSON]` | Needs the go-ahead; `--status closed` closes a task |
 | `list-people` | `[--skip N] [--limit N]` | Names, emails and IDs of workspace members |
+
+The list commands return one page: 50 items unless you pass `--limit` (up to 1000), starting at `--skip`. For a summary or a "how many" answer, page through with `--skip` until a page comes back shorter than the limit, or say that the answer covers only the first page.
 
 Values are checked before any request (IDs, dates, status and priority, JSON for custom fields); those local argument and validation errors never repeat what was typed. Errors returned by the Plutio API are printed as Plutio sends them (HTTP status and error text), which may quote submitted values: check them before sharing.
 

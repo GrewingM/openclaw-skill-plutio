@@ -30,12 +30,16 @@ Without the variables, the CLI asks with a hidden prompt, or reads them from std
 `--credentials-stdin` (two lines: app key, then secret). The CLI caches the short-lived access token
 in `~/.config/plutio/token.json`.
 
+Each `list-*` call returns one page (50 items by default, `--limit` up to 1000). The workflows
+below use `--limit 1000`; for larger projects, repeat with `--skip 1000`, `--skip 2000`, ... until a
+page comes back shorter, or tell the user the result covers only the first page.
+
 ## Workflow 1: Today's open tasks in a project
 
 ```bash
 TODAY=$(date +%Y-%m-%d)
 python3 "$CLI" list-projects            # find the project ID
-python3 "$CLI" list-tasks --project-id "PROJECT_ID" --status open --json \
+python3 "$CLI" list-tasks --project-id "PROJECT_ID" --limit 1000 --status open --json \
   | jq -r --arg d "$TODAY" '.[] | select((.dueDate // "") | startswith($d)) | .title'
 ```
 
@@ -59,7 +63,7 @@ not stick, set them with `update-task --task-id ... --due-date ...`.
 List first, show the list to the user, and close only after they confirm that exact list:
 
 ```bash
-python3 "$CLI" list-tasks --project-id "PROJECT_ID" --status open --json \
+python3 "$CLI" list-tasks --project-id "PROJECT_ID" --limit 1000 --status open --json \
   | jq -r '.[] | select(.priority=="high") | "\(._id)\t\(.title)"'
 
 # after the user has confirmed the IDs above:
@@ -84,7 +88,7 @@ python3 "$CLI" update-task --task-id "TASK_ID" --assignee-id "$PERSON_ID"
 Collect the high-priority open tasks and show them in the conversation:
 
 ```bash
-python3 "$CLI" list-tasks --project-id "PROJECT_ID" --status open --json \
+python3 "$CLI" list-tasks --project-id "PROJECT_ID" --limit 1000 --status open --json \
   | jq -r '.[] | select(.priority=="high") | "- \(.title)"'
 ```
 
@@ -103,7 +107,7 @@ python3 "$CLI" update-task --task-id "TASK_ID" \
 ## Workflow 7: Filter tasks locally
 
 ```bash
-python3 "$CLI" list-tasks --project-id "PROJECT_ID" --json \
+python3 "$CLI" list-tasks --project-id "PROJECT_ID" --limit 1000 --json \
   | jq '.[] | select(.priority == "urgent" or .priority == "high") | {title, status, dueDate}'
 ```
 
