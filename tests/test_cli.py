@@ -30,9 +30,37 @@ def load_cli():
     return mod
 
 
+class Elsewhere(BaseHTTPRequestHandler):
+    """A second origin. Redirects from the mock point here; it must never receive a request."""
+    requests = []
+
+    def log_message(self, *args):
+        pass
+
+    def _any(self):
+        Elsewhere.requests.append({"path": self.path, "auth": self.headers.get("Authorization")})
+        self.send_response(200)
+        self.send_header("Content-Length", "2")
+        self.end_headers()
+        self.wfile.write(b"[]")
+
+    do_GET = do_POST = do_PUT = _any
+
+
 class MockPlutio(BaseHTTPRequestHandler):
     requests = []
     fail_oauth = False
+    redirect = {}  # method -> base URL to redirect that method to
+
+    def _redirected(self):
+        target = MockPlutio.redirect.get(self.command)
+        if not target:
+            return False
+        self.send_response(302)
+        self.send_header("Location", target + self.path)
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return True
 
     def log_message(self, *args):
         pass
@@ -58,6 +86,8 @@ class MockPlutio(BaseHTTPRequestHandler):
     def do_POST(self):
         body = self._body()
         self._record(body)
+        if self._redirected():
+            return
         if self.path.endswith("/oauth/token"):
             if MockPlutio.fail_oauth:
                 self._send(401, {"error": "invalid_client"})
@@ -68,6 +98,8 @@ class MockPlutio(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self._record()
+        if self._redirected():
+            return
         self._send(200, [{"_id": "p1", "name": "Project", "status": {"title": "In progress"}}])
 
 
@@ -77,14 +109,20 @@ class CliTest(unittest.TestCase):
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), MockPlutio)
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.base = f"http://127.0.0.1:{cls.server.server_port}/v1.11"
+        cls.elsewhere = ThreadingHTTPServer(("127.0.0.1", 0), Elsewhere)
+        threading.Thread(target=cls.elsewhere.serve_forever, daemon=True).start()
+        cls.elsewhere_base = f"http://127.0.0.1:{cls.elsewhere.server_port}"
 
     @classmethod
     def tearDownClass(cls):
         cls.server.shutdown()
+        cls.elsewhere.shutdown()
 
     def setUp(self):
         MockPlutio.requests.clear()
         MockPlutio.fail_oauth = False
+        MockPlutio.redirect = {}
+        Elsewhere.requests.clear()
         self.home = tempfile.mkdtemp(prefix="plutio-test-")
 
     def run_cli(self, args, env=None, stdin=None, devnull_stdin=False):
@@ -127,6 +165,20 @@ class CliTest(unittest.TestCase):
         self.assertIn("Invalid arguments. Run with --help.", r.stderr)
         self.assertNotIn("--whatever", r.stderr)
         self.assert_no_leak(r)
+
+    def test_redirects_are_refused_so_no_credential_reaches_another_origin(self):
+        env = {"PLUTIO_APP_KEY": APP_KEY, "PLUTIO_SECRET": SECRET}
+        for methods in (("GET",), ("POST",)):  # API call with the bearer token; OAuth with the credentials
+            MockPlutio.requests.clear()
+            self.home = tempfile.mkdtemp(prefix="plutio-test-")  # no cached token from the last round
+            MockPlutio.redirect = {m: self.elsewhere_base for m in methods}
+            r = self.run_cli(["--subdomain", "s", "list-projects"], env=env)
+            self.assertEqual(r.returncode, 1, methods)
+            self.assertIn("Redirects are not followed", r.stderr, methods)
+            self.assertNotIn(ACCESS_TOKEN, r.stdout + r.stderr)
+            self.assert_no_leak(r)
+            self.assertEqual(Elsewhere.requests, [], f"the redirect target received a request ({methods})")
+            self.assertTrue(MockPlutio.requests, "the mock was asked first")
 
     def test_parser_errors_are_fixed_text(self):
         sentinel = "SENTINELparseQ7"
@@ -254,6 +306,19 @@ class ResolveCredentialsTest(unittest.TestCase):
 
     def test_stringio_is_not_interactive(self):
         self.assertFalse(self.cli.stdin_is_interactive(io.StringIO("")))
+
+    def test_getpass_echo_fallback_is_an_error_and_reads_nothing(self):
+        # Simulate a terminal where echo cannot be turned off: getpass then uses its fallback,
+        # which warns and reads with echo. The warning must stop it before anything is read.
+        import getpass
+        from unittest import mock
+        stdin = io.StringIO("would-be-echoed\n")
+        with mock.patch.object(getpass, "getpass", getpass.fallback_getpass), \
+                mock.patch.object(sys, "stdin", stdin), mock.patch.object(sys, "stderr", io.StringIO()):
+            with self.assertRaises(self.cli.CredentialError) as ctx:
+                self.cli.hidden_prompt("Plutio secret (input hidden): ")
+        self.assertEqual(stdin.tell(), 0, "nothing may be read with echo")
+        self.assertNotIn("would-be-echoed", str(ctx.exception))
 
 
 if __name__ == "__main__":

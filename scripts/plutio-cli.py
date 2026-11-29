@@ -16,6 +16,7 @@ from pathlib import Path
 import urllib.error
 import urllib.parse
 import urllib.request
+import warnings
 from datetime import datetime
 import hashlib
 
@@ -35,6 +36,19 @@ class PlutioHTTPError(Exception):
         self.body = body
 
 
+class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
+    """urllib's default handler forwards Authorization even to another host or to plain HTTP.
+    The Plutio endpoints used here never redirect, so every redirect is refused."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None  # urllib then raises HTTPError with the 3xx status
+
+
+_OPENER = urllib.request.build_opener(_RefuseRedirects)
+REDIRECT_REFUSED = json.dumps({"error": "The API answered with a redirect. Redirects are not followed, "
+                                        "so credentials are only sent to the Plutio API."})
+
+
 def http_request(method: str, url: str, headers: dict = None, params: dict = None,
                  json_body=None, form: dict = None):
     """Send one request with the standard library and return the decoded JSON body."""
@@ -51,9 +65,11 @@ def http_request(method: str, url: str, headers: dict = None, params: dict = Non
     for key, value in (headers or {}).items():
         req.add_header(key, value)
     try:
-        with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT) as resp:
+        with _OPENER.open(req, timeout=HTTP_TIMEOUT) as resp:
             body = resp.read().decode("utf-8")
     except urllib.error.HTTPError as e:
+        if 300 <= e.code < 400:
+            raise PlutioHTTPError(e.code, REDIRECT_REFUSED) from None
         raise PlutioHTTPError(e.code, e.read().decode("utf-8", "replace")) from None
     return json.loads(body) if body else None
 
@@ -511,11 +527,26 @@ def resolve_credentials(use_stdin, env=None, stdin=None):
         return lines[0], lines[1]
     if stdin_is_interactive(stdin):
         # getpass falls back to an echoing read when there is no terminal; this check rules that out.
-        app_key = app_key or getpass.getpass("Plutio app key / client ID (input hidden): ")
-        secret = secret or getpass.getpass("Plutio secret (input hidden): ")
+        app_key = app_key or hidden_prompt("Plutio app key / client ID (input hidden): ")
+        secret = secret or hidden_prompt("Plutio secret (input hidden): ")
         if app_key and secret:
             return app_key, secret
     raise CredentialError(CREDENTIALS_HELP)
+
+
+def hidden_prompt(prompt):
+    """getpass.getpass, but never its echoing fallback. When echo cannot be turned off, getpass
+    issues GetPassWarning and then reads with echo; the warning is turned into an error, so the
+    fallback read never happens."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", getpass.GetPassWarning)
+        try:
+            return getpass.getpass(prompt)
+        except getpass.GetPassWarning:
+            raise CredentialError(
+                "Could not hide the input in this terminal, so nothing was read. "
+                f"Set {ENV_APP_KEY} and {ENV_SECRET}, or use --credentials-stdin."
+            ) from None
 
 
 def main():

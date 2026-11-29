@@ -16,7 +16,10 @@ Security: Plutio credentials no longer go on the command line or into chat.
   flag given a value it doesn't take) is refused with exit code 2 without repeating the value.
 - On Windows, a NUL stdin is no longer mistaken for a terminal, so the CLI cannot hang on a prompt.
 - HTTP uses `urllib.request` instead of the third-party `requests` package, so the CLI really is
-  standard library only, as the README said. Requests now have a 30-second timeout.
+  standard library only, as the README said. Requests now have a 30-second timeout. Redirects are
+  refused, so neither the credentials nor the bearer token can be forwarded to another host.
+- The hidden prompt never falls back to reading with echo: if the terminal cannot hide input, the
+  CLI stops without reading and points to the environment variables or `--credentials-stdin`.
 - SKILL.md: the agent must never ask for credentials in chat; `PLUTIO_SUBDOMAIN`, `PLUTIO_APP_KEY`
   and `PLUTIO_SECRET` (the last two as secrets) are declared in `metadata.openclaw.config`, with
   `python3` under `requires.bins`.
