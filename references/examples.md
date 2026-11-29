@@ -10,8 +10,9 @@ uses `CLI` for the script path:
 CLI=~/.openclaw/workspace/skills/plutio/scripts/plutio-cli.py
 ```
 
-Commands that change the workspace (`create-task`, `update-task`) are run only after the user has
-seen what will change and agreed. Results are shown to the user in the conversation; none of these
+Commands that change the workspace (`create-task`, `update-task`) are run first with `--dry-run`,
+which prints the exact change and a confirmation code without sending anything; after the user
+agrees, the same command runs with `--confirm CODE`. A changed command no longer matches the code. Results are shown to the user in the conversation; none of these
 workflows sends data anywhere except to the Plutio API.
 
 ## Setup
@@ -52,7 +53,7 @@ board, column and due date first, then create it once they agree:
 python3 "$CLI" create-task \
   --title "Prepare notes for the client meeting" \
   --board-id "BOARD_ID" --group-id "GROUP_ID" \
-  --due-date "2026-03-15"
+  --due-date "2026-03-15" --dry-run
 ```
 
 Plutio's create endpoint reliably stores title, board and group. If the due date or priority did
@@ -66,10 +67,12 @@ List first, show the list to the user, and close only after they confirm that ex
 python3 "$CLI" list-tasks --project-id "PROJECT_ID" --limit 1000 --status open --json \
   | jq -r '.[] | select(.priority=="high") | "\(._id)\t\(.title)"'
 
-# after the user has confirmed the IDs above:
+# preview every change; show all of them to the user together
 for TASK_ID in ID_1 ID_2 ID_3; do
-  python3 "$CLI" update-task --task-id "$TASK_ID" --status closed
+  python3 "$CLI" update-task --task-id "$TASK_ID" --status closed --dry-run
 done
+# after the user has approved exactly this list, run each with its own code:
+python3 "$CLI" update-task --task-id ID_1 --status closed --confirm CODE_1
 ```
 
 ## Workflow 4: Assign a task to a person
@@ -80,7 +83,7 @@ email addresses back unless the user asks.
 ```bash
 PERSON_ID=$(python3 "$CLI" list-people --json \
   | jq -r '.[] | select(.name.first=="John") | ._id' | head -1)
-python3 "$CLI" update-task --task-id "TASK_ID" --assignee-id "$PERSON_ID"
+python3 "$CLI" update-task --task-id "TASK_ID" --assignee-id "$PERSON_ID" --dry-run
 ```
 
 ## Workflow 5: High-priority summary for the user
@@ -99,7 +102,7 @@ own tools; this skill only reads from and writes to Plutio.
 
 ```bash
 python3 "$CLI" update-task --task-id "TASK_ID" \
-  --custom-fields '{"status_custom":"in_progress","reviewed":true}'
+  --custom-fields '{"status_custom":"in_progress","reviewed":true}' --dry-run
 ```
 
 `--custom-fields` must be a JSON object.

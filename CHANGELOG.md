@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.2.0 (2026-11-29)
+
+In response to the ClawHub security audit of 2.1.0 (task changes could bypass the documented
+confirmation step).
+
+- `create-task` and `update-task` take `--dry-run`: it prints the exact change (method, task path,
+  fields) and a confirmation code, sends nothing and reads no credentials.
+- `--confirm CODE` sends the change only if it is exactly the one the dry run showed; any
+  difference (another task, field or value) is refused before anything is read or sent. The
+  request, the preview and the code are built by the same function, so the preview is what is sent.
+- SKILL.md turns "ask first" into a procedure: dry run, show the change, then `--confirm` after the
+  user's OK; for several tasks, one OK for the whole previewed list. All examples follow it.
+- Non-breaking: `--confirm` is optional for the CLI. The skill's instructions require it.
+- Tests: dry run without credentials or requests, matching and mismatching codes, code shape, and
+  a docs check that every documented change uses `--dry-run` or `--confirm`.
+
 ## 2.1.0 (2026-11-29)
 
 In response to the ClawHub security audit of 2.0.0.

@@ -96,6 +96,16 @@ class MockPlutio(BaseHTTPRequestHandler):
         else:
             self._send(200, {"_id": "t1", "title": json.loads(body)["title"]})
 
+    def do_PUT(self):
+        body = self._body()
+        self._record(body)
+        if self._redirected():
+            return
+        if self.path.endswith("/oauth/token"):
+            self._send(200, {"access_token": ACCESS_TOKEN, "expires_in": 3600})
+        else:
+            self._send(200, {"_id": "t1", "title": "T", "status": json.loads(body).get("status", "open")})
+
     def do_GET(self):
         self._record()
         if self._redirected():
@@ -203,6 +213,39 @@ class CliTest(unittest.TestCase):
         src = SCRIPT.read_text(encoding="utf-8")
         self.assertIn("os.open(TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)", src)
         self.assertNotIn('open(TOKEN_FILE, "w")', src)
+
+    def test_dry_run_shows_the_change_and_sends_nothing_without_credentials(self):
+        r = self.run_cli(["--subdomain", "acme", "update-task", "--task-id", "t1", "--status", "closed",
+                          "--dry-run"], devnull_stdin=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out = json.loads(r.stdout)
+        self.assertEqual((out["method"], out["path"], out["change"]), ("PUT", "/tasks/t1", {"status": "closed"}))
+        self.assertRegex(out["confirm"], r"^[0-9a-f]{12}$")
+        self.assertEqual(MockPlutio.requests, [], "a dry run must not contact Plutio")
+
+    def test_confirm_sends_exactly_the_previewed_change_and_refuses_another(self):
+        env = {"PLUTIO_APP_KEY": APP_KEY, "PLUTIO_SECRET": SECRET}
+        base = ["--subdomain", "acme", "create-task", "--title", "Notes", "--board-id", "b1", "--group-id", "g1",
+                "--priority", "high"]
+        preview = json.loads(self.run_cli(base + ["--dry-run"], devnull_stdin=True).stdout)
+        # a different change (other priority) with the old code: refused before anything is read or sent
+        r = self.run_cli(base[:-1] + ["low", "--confirm", preview["confirm"]], env=env)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("differs from the one confirmed", r.stderr)
+        self.assertEqual(MockPlutio.requests, [])
+        # the approved change: the body sent is the one the preview showed
+        r = self.run_cli(base + ["--confirm", preview["confirm"]], env=env)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        post = [q for q in MockPlutio.requests if q["method"] == "POST" and q["path"].endswith("/tasks")]
+        self.assertEqual(json.loads(post[-1]["body"]), preview["change"])
+        self.assert_no_leak(r)
+
+    def test_confirm_must_look_like_a_code(self):
+        r = self.run_cli(["--subdomain", "acme", "update-task", "--task-id", "t1", "--status", "closed",
+                          "--confirm", "not-a-code-SENTINEL"], devnull_stdin=True)
+        self.assertEqual(r.returncode, 2)
+        self.assertIn("Invalid value for --confirm", r.stderr)
+        self.assertNotIn("SENTINEL", r.stderr)
 
     def test_unknown_flags_never_echo_their_values(self):
         r = self.run_cli(["--subdomain", "s", "--bogus", SECRET, "list-projects"])

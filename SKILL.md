@@ -42,7 +42,13 @@ Integrate with [Plutio](https://plutio.com/) for project and task management via
 
 ## Changes need the user's go-ahead
 
-`create-task` and `update-task` change the workspace. Before running them, tell the user what will change and wait for their OK; for anything that touches more than one task (closing or editing several), list the tasks first and get one explicit confirmation for the whole list. Plutio has no undo through this CLI, and the CLI has no delete command.
+`create-task` and `update-task` change the workspace, and Plutio has no undo through this CLI (it has no delete command either). For every change:
+
+1. Run the command with `--dry-run`. It sends nothing and needs no credentials; it prints the exact change (method, task path, fields) and a `confirm` code.
+2. Show the user that change and ask for their OK.
+3. Only after they agree, run the same command with `--confirm <code>` instead of `--dry-run`. If anything differs from what the user approved, the code no longer matches and the CLI refuses without sending; run the dry run again and ask again.
+
+For several tasks (closing or editing a list), show the dry run of every task together, get one OK for that exact list, then run each with its own code. Never run a change without `--confirm`.
 
 ## Setup
 
@@ -65,8 +71,8 @@ Run the CLI as `python3 {baseDir}/scripts/plutio-cli.py [--subdomain NAME] [--js
 |---|---|---|
 | `list-projects` | `[--active-only] [--skip N] [--limit N]` | All projects |
 | `list-tasks` | `--project-id ID [--status S] [--skip N] [--limit N]` | Tasks of one project |
-| `create-task` | `--title T --board-id ID --group-id ID [--status S] [--priority P] [--assignee-id ID] [--due-date YYYY-MM-DD] [--label-ids A,B] [--custom-fields JSON]` | Needs the go-ahead. The CLI accepts a task without board and group, but Plutio then hides it from the UI: always pass both |
-| `update-task` | `--task-id ID [--title T] [--description D] [--status S] [--priority P] [--assignee-id ID] [--due-date YYYY-MM-DD] [--custom-fields JSON]` | Needs the go-ahead; `--status closed` closes a task |
+| `create-task` | `--title T --board-id ID --group-id ID [--status S] [--priority P] [--assignee-id ID] [--due-date YYYY-MM-DD] [--label-ids A,B] [--custom-fields JSON] (--dry-run \| --confirm CODE)` | Needs the go-ahead. The CLI accepts a task without board and group, but Plutio then hides it from the UI: always pass both |
+| `update-task` | `--task-id ID [--title T] [--description D] [--status S] [--priority P] [--assignee-id ID] [--due-date YYYY-MM-DD] [--custom-fields JSON] (--dry-run \| --confirm CODE)` | Needs the go-ahead; `--status closed` closes a task |
 | `list-people` | `[--skip N] [--limit N]` | Names, emails and IDs of workspace members |
 
 The list commands return one page: 50 items unless you pass `--limit` (up to 1000), starting at `--skip`. For a summary or a "how many" answer, page through with `--skip` until a page comes back shorter than the limit, or say that the answer covers only the first page. `list-projects --active-only` filters each page after fetching it, so its pages can be short or empty while later pages still hold active projects: to cover every active project, page through `list-projects` without `--active-only` and keep the "In progress" ones yourself.
@@ -79,8 +85,10 @@ Values are checked before any request (IDs, dates, status and priority, JSON for
 CLI={baseDir}/scripts/plutio-cli.py
 python3 $CLI list-projects
 python3 $CLI list-tasks --project-id PROJECT_ID --status open --json
-python3 $CLI create-task --title "My Task Title" --board-id BOARD_ID --group-id GROUP_ID
-python3 $CLI update-task --task-id TASK_ID --status closed
+python3 $CLI create-task --title "My Task Title" --board-id BOARD_ID --group-id GROUP_ID --dry-run
+#   ...show the change to the user; after their OK:
+python3 $CLI create-task --title "My Task Title" --board-id BOARD_ID --group-id GROUP_ID --confirm CODE
+python3 $CLI update-task --task-id TASK_ID --status closed --dry-run
 python3 $CLI list-people
 ```
 
