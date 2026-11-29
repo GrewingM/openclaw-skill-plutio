@@ -77,6 +77,15 @@ class DocsMatchCliTest(unittest.TestCase):
             for needle in ("send_message", "matrix.org", "Task Scheduler", "DELETE /"):
                 self.assertNotIn(needle, text, f"{doc.name} mentions {needle}")
 
+    def test_every_documented_change_is_previewed_or_confirmed(self):
+        for doc in DOCS:
+            text = doc.read_text(encoding="utf-8")
+            for block in re.findall(r"```[a-z]*\n(.*?)```", text, re.S):
+                joined = re.sub(r"[\\`]\s*\n\s*", " ", block)  # bash and PowerShell line continuations
+                for line in joined.splitlines():
+                    if re.search(r"(plutio-cli\.py|\$CLI\"?|\$cli)\s+(?:\S+\s+)*?(create|update)-task\b", line):
+                        self.assertRegex(line, r"--dry-run|--confirm", f"{doc.name}: {line.strip()}")
+
     def test_skill_does_not_promise_label_updates(self):
         # update-task has no --label-ids, so labels set at creation can only be changed in the UI
         parser = load_parser()

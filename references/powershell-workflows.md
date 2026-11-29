@@ -38,7 +38,7 @@ Show the title, board, column and due date first; create it once the user agrees
 
 ```powershell
 python3 $cli create-task --title "Prepare notes for the client meeting" `
-  --board-id "BOARD_ID" --group-id "GROUP_ID" --due-date "2026-03-15"
+  --board-id "BOARD_ID" --group-id "GROUP_ID" --due-date "2026-03-15" --dry-run
 ```
 
 ## Workflow 3: Close several tasks, with one confirmation
@@ -47,10 +47,12 @@ python3 $cli create-task --title "Prepare notes for the client meeting" `
 $open = python3 $cli list-tasks --project-id "PROJECT_ID" --limit 1000 --status open --json | ConvertFrom-Json
 $open | Where-Object priority -eq "high" | Select-Object _id, title    # show this list to the user
 
-# after the user has confirmed exactly these IDs:
+# preview every change and show all of them to the user together
 foreach ($id in @("ID_1", "ID_2")) {
-  python3 $cli update-task --task-id $id --status closed
+  python3 $cli update-task --task-id $id --status closed --dry-run
 }
+# after the user has approved exactly this list, run each with its own code:
+python3 $cli update-task --task-id ID_1 --status closed --confirm CODE_1
 ```
 
 ## Workflow 4: Assign a task to a person
@@ -61,7 +63,7 @@ asked.
 ```powershell
 $people = python3 $cli list-people --json | ConvertFrom-Json
 $person = $people | Where-Object { $_.name.first -eq "John" } | Select-Object -First 1
-if ($person) { python3 $cli update-task --task-id "TASK_ID" --assignee-id $person._id }
+if ($person) { python3 $cli update-task --task-id "TASK_ID" --assignee-id $person._id --dry-run }
 ```
 
 ## Workflow 5: High-priority summary for the user
@@ -74,7 +76,7 @@ $tasks | Where-Object priority -eq "high" | ForEach-Object { "- $($_.title)" }
 ## Workflow 6: Update custom fields
 
 ```powershell
-python3 $cli update-task --task-id "TASK_ID" --custom-fields '{"status_custom":"in_progress"}'
+python3 $cli update-task --task-id "TASK_ID" --custom-fields '{"status_custom":"in_progress"}' --dry-run
 ```
 
 ## Checking for errors
