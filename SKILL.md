@@ -65,7 +65,7 @@ Run the CLI as `python3 {baseDir}/scripts/plutio-cli.py [--subdomain NAME] [--js
 |---|---|---|
 | `list-projects` | `[--active-only] [--skip N] [--limit N]` | All projects |
 | `list-tasks` | `--project-id ID [--status S] [--skip N] [--limit N]` | Tasks of one project |
-| `create-task` | `--title T [--board-id ID] [--group-id ID] [--status S] [--priority P] [--assignee-id ID] [--due-date YYYY-MM-DD] [--label-ids A,B] [--custom-fields JSON]` | Needs the go-ahead; see the notes below |
+| `create-task` | `--title T --board-id ID --group-id ID [--status S] [--priority P] [--assignee-id ID] [--due-date YYYY-MM-DD] [--label-ids A,B] [--custom-fields JSON]` | Needs the go-ahead. The CLI accepts a task without board and group, but Plutio then hides it from the UI: always pass both |
 | `update-task` | `--task-id ID [--title T] [--description D] [--status S] [--priority P] [--assignee-id ID] [--due-date YYYY-MM-DD] [--custom-fields JSON]` | Needs the go-ahead; `--status closed` closes a task |
 | `list-people` | `[--skip N] [--limit N]` | Names, emails and IDs of workspace members |
 
