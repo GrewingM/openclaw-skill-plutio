@@ -240,7 +240,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(json.loads(post[-1]["body"]), preview["change"])
         self.assert_no_leak(r)
 
-    def test_unicode_values_never_crash_preview_hash_or_plain_writes(self):
+    def test_unicode_values_never_crash_preview_or_hash(self):
         env = {"PLUTIO_APP_KEY": APP_KEY, "PLUTIO_SECRET": SECRET}
         surrogate = r'{"note":"\ud800"}'  # valid JSON; decodes to a lone surrogate
         upd = ["--subdomain", "acme", "update-task", "--task-id", "t1", "--custom-fields", surrogate]
@@ -249,13 +249,21 @@ class CliTest(unittest.TestCase):
         code = json.loads(r.stdout)["confirm"]
         r = self.run_cli(upd + ["--confirm", code], env=env)
         self.assertEqual(r.returncode, 0, r.stderr)
-        r = self.run_cli(upd, env=env)  # plain write, neither flag: unaffected
-        self.assertEqual(r.returncode, 0, r.stderr)
+
         # non-Latin title on a legacy console encoding
         r = self.run_cli(["--subdomain", "acme", "create-task", "--title", "任务", "--board-id", "b1",
                           "--group-id", "g1", "--dry-run"], env={"PYTHONIOENCODING": "cp1252"}, devnull_stdin=True)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout)["change"]["title"], "任务")
+
+    def test_changes_without_dry_run_or_confirm_are_refused(self):
+        env = {"PLUTIO_APP_KEY": APP_KEY, "PLUTIO_SECRET": SECRET}
+        for args in (["update-task", "--task-id", "t1", "--status", "closed"],
+                     ["create-task", "--title", "T", "--board-id", "b1", "--group-id", "g1"]):
+            r = self.run_cli(["--subdomain", "acme", *args], env=env)
+            self.assertEqual(r.returncode, 2, r.stderr)
+            self.assertIn("Changes need confirmation", r.stderr)
+        self.assertEqual(MockPlutio.requests, [], "nothing may be sent, not even the token request")
 
     def test_confirm_must_look_like_a_code(self):
         r = self.run_cli(["--subdomain", "acme", "update-task", "--task-id", "t1", "--status", "closed",

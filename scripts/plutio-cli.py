@@ -704,7 +704,13 @@ def main():
         if not subdomain:
             raise CredentialError(f"No Plutio subdomain. Pass --subdomain or set {ENV_SUBDOMAIN}.")
         validate_args(args, subdomain)  # before any credential is read or request is built
-        if args.command in ("create-task", "update-task") and (args.dry_run or args.confirm is not None):
+        if args.command in ("create-task", "update-task"):
+            # Since 3.0.0 every change needs the approval step: a dry run to show it, then --confirm
+            # with that dry run's code. A change without either is refused before anything is read.
+            if not args.dry_run and args.confirm is None:
+                raise ArgumentValueError("Changes need confirmation: run this command with --dry-run, show the "
+                                         "change to the user, and after their OK run it again with --confirm CODE. "
+                                         "Nothing was sent.")
             request = write_request(args)
             code = change_code(subdomain, request)
             if args.dry_run:

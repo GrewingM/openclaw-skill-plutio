@@ -48,7 +48,7 @@ Integrate with [Plutio](https://plutio.com/) for project and task management via
 2. Show the user that change and ask for their OK.
 3. Only after they agree, run the same command with `--confirm <code>` instead of `--dry-run`. If anything differs from what the user approved, the code no longer matches and the CLI refuses without sending; run the dry run again and ask again.
 
-For several tasks (closing or editing a list), show the dry run of every task together, get one OK for that exact list, then run each with its own code. Never run a change without `--confirm`.
+For several tasks (closing or editing a list), show the dry run of every task together, get one OK for that exact list, then run each with its own code. The CLI enforces this: `create-task` or `update-task` without `--dry-run` or `--confirm` is refused (exit 2) before anything is read or sent.
 
 ## Setup
 

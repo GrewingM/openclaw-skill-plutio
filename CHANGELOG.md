@@ -1,5 +1,28 @@
 # Changelog
 
+## 3.0.0 (2026-11-29)
+
+In response to the ClawHub security audit of 2.2.0: task changes could still go through when the
+confirmation options were left out.
+
+- **Breaking:** `create-task` and `update-task` now require `--dry-run` or `--confirm CODE`. A change
+  without either is refused with exit code 2 before any credential is read or request is sent.
+
+### Migration from 2.x
+
+Scripts that call `create-task` or `update-task` directly must add the approval step:
+
+```bash
+# 1. preview: prints the change and a "confirm" code, sends nothing
+python3 plutio-cli.py update-task --task-id ID --status closed --dry-run
+# 2. after the change has been approved, send exactly that change
+python3 plutio-cli.py update-task --task-id ID --status closed --confirm CODE
+```
+
+The code is tied to the workspace, task and every field, so it must come from a dry run of the
+same command. Read commands (`list-projects`, `list-tasks`, `list-people`) are unchanged, and so are
+the environment variables (`PLUTIO_SUBDOMAIN`, `PLUTIO_APP_KEY`, `PLUTIO_SECRET`).
+
 ## 2.2.0 (2026-11-29)
 
 In response to the ClawHub security audit of 2.1.0 (task changes could bypass the documented
@@ -12,7 +35,7 @@ confirmation step).
   request, the preview and the code are built by the same function, so the preview is what is sent.
 - SKILL.md turns "ask first" into a procedure: dry run, show the change, then `--confirm` after the
   user's OK; for several tasks, one OK for the whole previewed list. All examples follow it.
-- Non-breaking: `--confirm` is optional for the CLI. The skill's instructions require it.
+- `--confirm` was optional for the CLI in this release (required since 3.0.0).
 - Tests: dry run without credentials or requests, matching and mismatching codes, code shape, and
   a docs check that every documented change uses `--dry-run` or `--confirm`.
 
