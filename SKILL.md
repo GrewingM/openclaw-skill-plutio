@@ -69,7 +69,7 @@ Run the CLI as `python3 {baseDir}/scripts/plutio-cli.py [--subdomain NAME] [--js
 | `update-task` | `--task-id ID [--title T] [--description D] [--status S] [--priority P] [--assignee-id ID] [--due-date YYYY-MM-DD] [--custom-fields JSON]` | Needs the go-ahead; `--status closed` closes a task |
 | `list-people` | `[--skip N] [--limit N]` | Names, emails and IDs of workspace members |
 
-The list commands return one page: 50 items unless you pass `--limit` (up to 1000), starting at `--skip`. For a summary or a "how many" answer, page through with `--skip` until a page comes back shorter than the limit, or say that the answer covers only the first page.
+The list commands return one page: 50 items unless you pass `--limit` (up to 1000), starting at `--skip`. For a summary or a "how many" answer, page through with `--skip` until a page comes back shorter than the limit, or say that the answer covers only the first page. `list-projects --active-only` filters each page after fetching it, so its pages can be short or empty while later pages still hold active projects: to cover every active project, page through `list-projects` without `--active-only` and keep the "In progress" ones yourself.
 
 Values are checked before any request (IDs, dates, status and priority, JSON for custom fields); those local argument and validation errors never repeat what was typed. Errors returned by the Plutio API are printed as Plutio sends them (HTTP status and error text), which may quote submitted values: check them before sharing.
 
