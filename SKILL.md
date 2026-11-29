@@ -89,7 +89,7 @@ Add `--subdomain your-subdomain` when `PLUTIO_SUBDOMAIN` is not set.
 ## Plutio v1.11 API notes
 
 - Tasks need both `taskBoardId` and `taskGroupId` to appear in the Plutio UI; tasks without them are created but stay hidden.
-- On create, Plutio reliably stores the title, board and group. The CLI also sends status, priority, assignee, due date, labels and custom fields, but the create endpoint may ignore them; set them afterwards with `update-task`, or in the Plutio UI.
+- On create, Plutio reliably stores the title, board and group. The CLI also sends status, priority, assignee, due date, labels and custom fields, but the create endpoint may ignore them. Status, priority, assignee, due date and custom fields can be set afterwards with `update-task`; labels cannot (`update-task` has no `--label-ids`), so change labels in the Plutio UI.
 - `update-task` works within what the API application is allowed to change; a 403 means the change has to be made in the Plutio UI.
 - Rate limit: about 1000 calls per hour.
 

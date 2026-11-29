@@ -77,6 +77,14 @@ class DocsMatchCliTest(unittest.TestCase):
             for needle in ("send_message", "matrix.org", "Task Scheduler", "DELETE /"):
                 self.assertNotIn(needle, text, f"{doc.name} mentions {needle}")
 
+    def test_skill_does_not_promise_label_updates(self):
+        # update-task has no --label-ids, so labels set at creation can only be changed in the UI
+        parser = load_parser()
+        sub = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+        self.assertNotIn("--label-ids", sub.choices["update-task"]._option_string_actions)
+        text = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("labels cannot", text)
+
     def test_docs_use_the_api_version_the_cli_uses(self):
         for doc in DOCS:
             self.assertNotRegex(doc.read_text(encoding="utf-8"), r"api\.plutio\.com/v1\.(?!11)\d+", doc.name)
