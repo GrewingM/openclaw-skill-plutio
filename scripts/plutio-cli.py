@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """
 Plutio API CLI - Manage projects and tasks via command line
+
+Credentials never go on the command line. They come from the PLUTIO_APP_KEY and PLUTIO_SECRET
+environment variables, stdin (--credentials-stdin), or a hidden prompt in a terminal.
 """
 
 import sys
 import json
 import argparse
+import getpass
 import os
+import re
 from pathlib import Path
 import urllib.error
 import urllib.parse
@@ -233,7 +238,7 @@ def format_output(data, as_json=False):
 
 def cmd_list_projects(args):
     """Command: list projects"""
-    api = PlutioAPI(args.subdomain, args.app_key, args.secret)
+    api = args.api
     projects = api.list_projects(skip=args.skip, limit=args.limit)
     
     # Filter for active projects if requested
@@ -257,7 +262,7 @@ def cmd_list_projects(args):
 
 def cmd_list_tasks(args):
     """Command: list tasks"""
-    api = PlutioAPI(args.subdomain, args.app_key, args.secret)
+    api = args.api
     tasks = api.list_tasks(
         project_id=args.project_id,
         skip=args.skip,
@@ -285,7 +290,7 @@ def cmd_list_tasks(args):
 
 def cmd_create_task(args):
     """Command: create task"""
-    api = PlutioAPI(args.subdomain, args.app_key, args.secret)
+    api = args.api
     
     kwargs = {}
     if args.status:
@@ -317,7 +322,7 @@ def cmd_create_task(args):
 
 def cmd_update_task(args):
     """Command: update task"""
-    api = PlutioAPI(args.subdomain, args.app_key, args.secret)
+    api = args.api
     
     kwargs = {}
     if args.title:
@@ -347,7 +352,7 @@ def cmd_update_task(args):
 
 def cmd_list_people(args):
     """Command: list people"""
-    api = PlutioAPI(args.subdomain, args.app_key, args.secret)
+    api = args.api
     people = api.list_people(skip=args.skip, limit=args.limit)
     
     if args.json:
@@ -364,23 +369,109 @@ def cmd_list_people(args):
             print(f"  • {name} (ID: {p['_id']}) - {email}")
 
 
+ENV_SUBDOMAIN = "PLUTIO_SUBDOMAIN"
+ENV_APP_KEY = "PLUTIO_APP_KEY"
+ENV_SECRET = "PLUTIO_SECRET"
+CREDENTIALS_HELP = (
+    f"No Plutio credentials available. Set {ENV_APP_KEY} and {ENV_SECRET}, run the command yourself "
+    "in a terminal to get a hidden prompt, or pipe them in with --credentials-stdin (two lines: app key, "
+    "then secret). Never put them on the command line or in chat."
+)
+# Flags that would carry a credential. Refused before argparse sees them, so neither argparse's
+# prefix matching nor its error messages can ever pick up or echo the value.
+SECRET_FLAG = re.compile(r"^--(app[-_]?key|secret|client[-_]?(id|secret)|key|token|password)", re.IGNORECASE)
+
+
+class CredentialError(Exception):
+    """Credentials missing or passed in a way that is not allowed. Message never contains a secret."""
+
+
+class SafeArgumentParser(argparse.ArgumentParser):
+    """argparse echoes unrecognized arguments, values included. Don't."""
+
+    def error(self, message):
+        if message.startswith("unrecognized arguments"):
+            message = "unrecognized arguments (not shown, in case they contain a secret)"
+        # "--unknown VALUE" makes argparse read VALUE as the command and quote it back.
+        message = re.sub(r"invalid choice: '.*?'", "invalid choice (value not shown)", message)
+        self.print_usage(sys.stderr)
+        self.exit(2, f"{self.prog}: error: {message}\n")
+
+
+def reject_secret_flags(argv):
+    for arg in argv:
+        name = arg.split("=", 1)[0]  # never print what follows "="
+        if SECRET_FLAG.match(name):
+            raise CredentialError(
+                f"{name} is no longer supported: credentials are never passed as arguments. "
+                f"Set {ENV_APP_KEY} and {ENV_SECRET}, or use --credentials-stdin."
+            )
+
+
+def stdin_is_interactive(stream):
+    """True only for a real terminal. On Windows the NUL device also reports isatty(), and getpass
+    would then wait on the console forever, so check for an actual console there."""
+    try:
+        if not stream.isatty():
+            return False
+    except (AttributeError, ValueError):
+        return False
+    if os.name != "nt":
+        return True
+    try:
+        import ctypes
+        import msvcrt
+        handle = msvcrt.get_osfhandle(stream.fileno())
+        mode = ctypes.c_uint32()
+        return bool(ctypes.windll.kernel32.GetConsoleMode(handle, ctypes.byref(mode)))
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def resolve_credentials(use_stdin, env=None, stdin=None):
+    """Return (app_key, secret): environment > --credentials-stdin > hidden prompt (terminal only)."""
+    env = os.environ if env is None else env
+    stdin = sys.stdin if stdin is None else stdin
+    app_key, secret = env.get(ENV_APP_KEY) or "", env.get(ENV_SECRET) or ""
+    if app_key and secret:
+        return app_key, secret
+    if use_stdin:
+        # One value per line. Read raw bytes: text mode would turn a stray "\r" into an extra line.
+        # Then strip only carriage returns (Windows pipes can add more than one).
+        raw = stdin.buffer.read().decode("utf-8") if hasattr(stdin, "buffer") else stdin.read()
+        lines = [line.rstrip("\r") for line in raw.split("\n")]
+        if len(lines) < 2 or not lines[0] or not lines[1]:
+            raise CredentialError("--credentials-stdin expects two lines on stdin: the app key, then the secret.")
+        return lines[0], lines[1]
+    if stdin_is_interactive(stdin):
+        # getpass falls back to an echoing read when there is no terminal; this check rules that out.
+        app_key = app_key or getpass.getpass("Plutio app key / client ID (input hidden): ")
+        secret = secret or getpass.getpass("Plutio secret (input hidden): ")
+        if app_key and secret:
+            return app_key, secret
+    raise CredentialError(CREDENTIALS_HELP)
+
+
 def main():
-    parser = argparse.ArgumentParser(
+    parser = SafeArgumentParser(
         description="Plutio API CLI - Manage projects and tasks",
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="""
+        epilog=f"""
+Credentials come from {ENV_APP_KEY} and {ENV_SECRET}, from stdin with --credentials-stdin,
+or from a hidden prompt in a terminal. They are never passed as arguments.
+
 Examples:
-  plutio-cli.py list-projects --subdomain grewing --app-key KEY --secret SECRET
-  plutio-cli.py list-tasks --project-id ID --subdomain grewing --app-key KEY --secret SECRET
-  plutio-cli.py create-task --project-id ID --title "Task" --subdomain grewing --app-key KEY --secret SECRET
-  plutio-cli.py update-task --task-id ID --status closed --subdomain grewing --app-key KEY --secret SECRET
+  plutio-cli.py list-projects
+  plutio-cli.py list-tasks --project-id ID
+  plutio-cli.py create-task --title "Task" --board-id BOARD --group-id GROUP
+  plutio-cli.py update-task --task-id ID --status closed
         """
     )
-    
+
     # Global arguments
-    parser.add_argument("--subdomain", required=True, help="Plutio subdomain (e.g., 'grewing')")
-    parser.add_argument("--app-key", required=True, help="Plutio App Key")
-    parser.add_argument("--secret", required=True, help="Plutio Secret Code")
+    parser.add_argument("--subdomain", help=f"Plutio subdomain (default: ${ENV_SUBDOMAIN})")
+    parser.add_argument("--credentials-stdin", action="store_true",
+                        help="Read the app key and the secret from stdin, one per line")
     parser.add_argument("--json", action="store_true", help="Output as JSON")
     
     subparsers = parser.add_subparsers(dest="command", help="Command to run")
@@ -431,12 +522,31 @@ Examples:
     sp.add_argument("--limit", type=int, default=50, help="Limit to N items")
     sp.set_defaults(func=cmd_list_people)
     
+    try:
+        reject_secret_flags(sys.argv[1:])
+    except CredentialError as e:
+        print(f"❌ {e}", file=sys.stderr)
+        sys.exit(2)
+
     args = parser.parse_args()
-    
+
     if not args.command:
         parser.print_help()
         sys.exit(1)
-    
+
+    subdomain = args.subdomain or os.environ.get(ENV_SUBDOMAIN)
+    try:
+        if not subdomain:
+            raise CredentialError(f"No Plutio subdomain. Pass --subdomain or set {ENV_SUBDOMAIN}.")
+        app_key, secret = resolve_credentials(args.credentials_stdin)
+    except CredentialError as e:
+        print(f"❌ {e}", file=sys.stderr)
+        sys.exit(2)
+    except (KeyboardInterrupt, EOFError):
+        print("\n❌ Cancelled.", file=sys.stderr)
+        sys.exit(2)
+    args.api = PlutioAPI(subdomain, app_key, secret)
+
     try:
         args.func(args)
     except PlutioHTTPError as e:
