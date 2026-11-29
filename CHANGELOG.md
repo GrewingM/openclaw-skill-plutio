@@ -18,6 +18,8 @@ Security: Plutio credentials no longer go on the command line or into chat.
 - HTTP uses `urllib.request` instead of the third-party `requests` package, so the CLI really is
   standard library only, as the README said. Requests now have a 30-second timeout. Redirects are
   refused, so neither the credentials nor the bearer token can be forwarded to another host.
+- `--credentials-stdin` reads exactly two lines and does not wait for EOF, and it refuses a
+  terminal as stdin (that would echo the credentials); run without it for the hidden prompt.
 - The hidden prompt never falls back to reading with echo: if the terminal cannot hide input, the
   CLI stops without reading and points to the environment variables or `--credentials-stdin`.
 - SKILL.md: the agent must never ask for credentials in chat; `PLUTIO_SUBDOMAIN`, `PLUTIO_APP_KEY`

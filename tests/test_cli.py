@@ -307,6 +307,28 @@ class ResolveCredentialsTest(unittest.TestCase):
     def test_stringio_is_not_interactive(self):
         self.assertFalse(self.cli.stdin_is_interactive(io.StringIO("")))
 
+    def test_credentials_stdin_reads_two_lines_without_waiting_for_eof(self):
+        read_fd, write_fd = os.pipe()
+        os.write(write_fd, b"key-1\r\nsecret two\r\nthird line, never read")  # write end stays open
+        stdin = io.TextIOWrapper(os.fdopen(read_fd, "rb"))
+        result = {}
+        worker = threading.Thread(target=lambda: result.update(
+            creds=self.cli.resolve_credentials(True, env={}, stdin=stdin)), daemon=True)
+        worker.start()
+        worker.join(5)
+        os.close(write_fd)
+        self.assertFalse(worker.is_alive(), "resolve_credentials waited for EOF")
+        self.assertEqual(result["creds"], ("key-1", "secret two"))
+
+    def test_credentials_stdin_on_a_terminal_is_refused_without_reading(self):
+        from unittest import mock
+        stream = io.StringIO("typed-key\ntyped-secret\n")
+        with mock.patch.object(self.cli, "stdin_is_interactive", return_value=True):
+            with self.assertRaises(self.cli.CredentialError) as ctx:
+                self.cli.resolve_credentials(True, env={}, stdin=stream)
+        self.assertEqual(stream.tell(), 0, "nothing may be read from an echoing terminal")
+        self.assertIn("expects piped input", str(ctx.exception))
+
     def test_getpass_echo_fallback_is_an_error_and_reads_nothing(self):
         # Simulate a terminal where echo cannot be turned off: getpass then uses its fallback,
         # which warns and reads with echo. The warning must stop it before anything is read.

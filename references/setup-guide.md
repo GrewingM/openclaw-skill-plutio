@@ -90,7 +90,7 @@ Or pipe them straight into one command, without environment variables:
 
 ```bash
 { bw get password "Plutio API Key"; echo; bw get password "Plutio API Secret"; echo; } |
-  python3 ~/.openclaw/workspace/skills/plutio/scripts/plutio-cli.py --credentials-stdin list-projects
+  python3 ~/.openclaw/workspace/skills/plutio/scripts/plutio-cli.py --subdomain your-subdomain --credentials-stdin list-projects
 ```
 
 Avoid putting the secrets in a shell profile (`~/.bashrc`, `~/.zshrc`): that stores them in plain

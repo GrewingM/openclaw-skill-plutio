@@ -518,13 +518,27 @@ def resolve_credentials(use_stdin, env=None, stdin=None):
     if app_key and secret:
         return app_key, secret
     if use_stdin:
-        # One value per line. Read raw bytes: text mode would turn a stray "\r" into an extra line.
-        # Then strip only carriage returns (Windows pipes can add more than one).
-        raw = stdin.buffer.read().decode("utf-8") if hasattr(stdin, "buffer") else stdin.read()
-        lines = [line.rstrip("\r") for line in raw.split("\n")]
-        if len(lines) < 2 or not lines[0] or not lines[1]:
+        # A terminal would echo what is typed; the hidden prompt is the way to type secrets.
+        if stdin_is_interactive(stdin):
+            raise CredentialError(
+                "--credentials-stdin expects piped input, not a terminal. "
+                "Run the command without it to get a hidden prompt."
+            )
+        # Exactly two lines, read one at a time, so a writer that keeps its pipe open does not
+        # deadlock waiting for EOF. Raw bytes: text mode would turn a stray "\r" into an extra
+        # line. Then strip only the line ending (Windows pipes can add more than one "\r").
+        source = stdin.buffer if hasattr(stdin, "buffer") else stdin
+
+        def read_line():
+            raw = source.readline()
+            if isinstance(raw, bytes):
+                raw = raw.decode("utf-8")
+            return raw.rstrip("\n").rstrip("\r")
+
+        app_key, secret = read_line(), read_line()
+        if not app_key.strip() or not secret.strip():
             raise CredentialError("--credentials-stdin expects two lines on stdin: the app key, then the secret.")
-        return lines[0], lines[1]
+        return app_key, secret
     if stdin_is_interactive(stdin):
         # getpass falls back to an echoing read when there is no terminal; this check rules that out.
         app_key = app_key or hidden_prompt("Plutio app key / client ID (input hidden): ")
