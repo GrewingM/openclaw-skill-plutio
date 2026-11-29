@@ -18,12 +18,12 @@ openclaw skills install @grewingm/plutio
 | `update-task` | Change or close a task, within what the Plutio API allows |
 | `list-people` | Team members |
 
-The CLI is a single Python 3 script, `scripts/plutio-cli.py`, standard library only. It exchanges the Plutio app key and secret for a short-lived access token and caches the token locally.
+The CLI is a single Python 3 script, `scripts/plutio-cli.py`, standard library only (HTTP through `urllib.request`; nothing to `pip install`). It exchanges the Plutio app key and secret for a short-lived access token and caches the token locally.
 
 ## Setup
 
 1. In Plutio, create an API application (Settings > API) and note the client ID and secret.
-2. Provide them to the skill, ideally via environment variables (`PLUTIO_APP_KEY`, `PLUTIO_SECRET`) or a password manager rather than chat or command-line flags.
+2. Enter them in the skill's settings in OpenClaw (`PLUTIO_SUBDOMAIN`, `PLUTIO_APP_KEY`, `PLUTIO_SECRET`; the last two are declared as secrets). In a terminal, the CLI reads them from those environment variables, from stdin with `--credentials-stdin`, or asks with a hidden prompt. They are never accepted as command-line flags (removed in 2.0.0), and the agent never asks for them in chat.
 3. See [SKILL.md](SKILL.md) for usage and [references/setup-guide.md](references/setup-guide.md) for the full guide, including Windows/PowerShell.
 
 ## Security
