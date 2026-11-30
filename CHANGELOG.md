@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.0.1 (2026-11-30)
+
+In response to the HIGH findings of the ClawHub SkillSpector scan of 3.0.0.
+
+- When the Plutio API rejects a cached token before it expires (401), the CLI now gets a new token
+  and retries the request once; a rejected new token is reported as before. The setup guide no
+  longer tells users to delete `~/.config/plutio/token.json` by hand.
+- SKILL.md declares how the skill runs: the agent starts the CLI with `python3` through `exec`, so
+  `allowed-tools: ["exec"]` and the `shell` permission are listed.
+- The docs call the cached credential an "OAuth token" (what the CLI gets from Plutio's OAuth
+  client-credentials endpoint). What is stored, where, and for how long is unchanged and still
+  described in SKILL.md.
+
 ## 3.0.0 (2026-11-29)
 
 In response to the ClawHub security audit of 2.2.0: task changes could still go through when the

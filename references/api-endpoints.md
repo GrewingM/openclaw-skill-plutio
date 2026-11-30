@@ -6,13 +6,13 @@ The CLI commands use only these endpoints: the token exchange, list projects, li
 tasks, and list people. The single-project and single-task getters below exist in the client code
 but no command calls them. There is no delete command and no delete endpoint is ever called.
 
-**Authentication**: OAuth 2.0 (app key + secret → access token)
+**Authentication**: OAuth 2.0 (app key + secret → OAuth token)
 
 **Rate Limit**: 1000 calls/hour
 
 ## Authentication
 
-### Generate Access Token
+### Get an OAuth token
 
 OAuth 2.0 client-credentials exchange, form-encoded. The app key and secret go only in this request
 body, never in a URL:
@@ -248,7 +248,7 @@ GET /people?skip=0&limit=50
 | 201 | Created - Resource created successfully |
 | 204 | No Content - Request succeeded, no response body |
 | 400 | Bad Request - Invalid parameters or request format |
-| 401 | Unauthorized - Missing or invalid access token |
+| 401 | Unauthorized - Missing or invalid OAuth token |
 | 403 | Forbidden - User lacks permission for this action |
 | 404 | Not Found - Resource doesn't exist |
 | 405 | Method Not Allowed - Wrong HTTP method for endpoint |
