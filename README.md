@@ -18,7 +18,7 @@ openclaw skills install @grewingm/plutio   # installs this skill from ClawHub
 | `update-task` | Change or close a task, within what the Plutio API allows; `--dry-run` first, then `--confirm CODE` |
 | `list-people` | Workspace members (names, emails, IDs), to find who to assign a task to |
 
-The CLI is a single Python 3 script, `scripts/plutio-cli.py`, standard library only (HTTP through `urllib.request`; nothing to `pip install`). It exchanges the Plutio app key and secret for a short-lived access token and caches the token locally.
+The CLI is a single Python 3 script, `scripts/plutio-cli.py`, standard library only (HTTP through `urllib.request`; nothing to `pip install`). It exchanges the Plutio app key and secret for a short-lived OAuth token and caches the token locally.
 
 ## Setup
 

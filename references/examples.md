@@ -28,7 +28,7 @@ python3 "$CLI" list-projects
 ```
 
 Without the variables, the CLI asks with a hidden prompt, or reads them from stdin with
-`--credentials-stdin` (two lines: app key, then secret). The CLI caches the short-lived access token
+`--credentials-stdin` (two lines: app key, then secret). The CLI caches the short-lived OAuth token
 in `~/.config/plutio/token.json`.
 
 Each `list-*` call returns one page (50 items by default, `--limit` up to 1000). The workflows

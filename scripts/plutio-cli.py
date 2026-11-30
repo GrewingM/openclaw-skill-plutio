@@ -84,6 +84,7 @@ class PlutioAPI:
         self.app_key = app_key
         self.secret = secret
         self.access_token = None
+        self.token_from_cache = False
         self.token_expires_at = None
         
     @staticmethod
@@ -102,11 +103,12 @@ class PlutioAPI:
         except OSError:
             return False
 
-    def get_token(self) -> str:
-        """Get or refresh access token"""
+    def get_token(self, renew: bool = False) -> str:
+        """Return the OAuth token: the cached one while it is valid, otherwise (or with renew=True) a new one."""
         cache_ok = self._cache_is_private()
+        self.token_from_cache = False
         # Try loading from cache first
-        if cache_ok and TOKEN_FILE.exists():
+        if cache_ok and not renew and TOKEN_FILE.exists():
             try:
                 with open(TOKEN_FILE) as f:
                     data = json.load(f)
@@ -114,6 +116,7 @@ class PlutioAPI:
                     if data.get("expires_at", 0) > datetime.now().timestamp():
                         if self._verify_token_match(data):
                             self.access_token = data["token"]
+                            self.token_from_cache = True
                             return self.access_token
             except Exception:
                 pass
@@ -162,26 +165,36 @@ class PlutioAPI:
         """Verify cached token matches current credentials"""
         return token_data.get("credentials_hash") == self._hash_credentials()
     
-    def _headers(self) -> dict:
+    def _headers(self, renew: bool = False) -> dict:
         """Get request headers"""
         return {
-            "Authorization": f"Bearer {self.get_token()}",
+            "Authorization": f"Bearer {self.get_token(renew)}",
             "Business": self.subdomain,
             "Content-Type": "application/json"
         }
+
+    def _api(self, method: str, url: str, **kwargs):
+        """Call the API. If it rejects a token taken from the cache (401, e.g. revoked before its
+        expiry), get a new token and retry once; a rejected new token is reported as an error."""
+        try:
+            return http_request(method, url, headers=self._headers(), **kwargs)
+        except PlutioHTTPError as e:
+            if e.status != 401 or not self.token_from_cache:
+                raise
+        return http_request(method, url, headers=self._headers(renew=True), **kwargs)
     
     def list_projects(self, skip: int = 0, limit: int = 50) -> list:
         """List all projects"""
         url = f"{self.BASE_URL}/projects"
         params = {"skip": skip, "limit": limit}
-        data = http_request("GET", url, headers=self._headers(), params=params)
+        data = self._api("GET", url, params=params)
         # API returns list directly, not wrapped in {data: [...]}
         return data if isinstance(data, list) else data.get("data", [])
     
     def get_project(self, project_id: str) -> dict:
         """Get single project"""
         url = f"{self.BASE_URL}/projects/{project_id}"
-        return http_request("GET", url, headers=self._headers())
+        return self._api("GET", url)
     
     def list_tasks(self, project_id: str, skip: int = 0, limit: int = 50, status: str = None) -> list:
         """List tasks in a project"""
@@ -190,14 +203,14 @@ class PlutioAPI:
         if status:
             params["status"] = status
         
-        data = http_request("GET", url, headers=self._headers(), params=params)
+        data = self._api("GET", url, params=params)
         # API returns list directly
         return data if isinstance(data, list) else data.get("data", [])
     
     def get_task(self, task_id: str) -> dict:
         """Get single task"""
         url = f"{self.BASE_URL}/tasks/{task_id}"
-        return http_request("GET", url, headers=self._headers())
+        return self._api("GET", url)
     
     def create_task(self, title: str, task_board_id: str = None, task_group_id: str = None, **kwargs) -> dict:
         """Create a task
@@ -210,7 +223,7 @@ class PlutioAPI:
         """
         url = f"{self.BASE_URL}/tasks"
         payload = self.create_payload(title, task_board_id, task_group_id, **kwargs)
-        return http_request("POST", url, headers=self._headers(), json_body=payload)
+        return self._api("POST", url, json_body=payload)
     
     @staticmethod
     def create_payload(title, task_board_id=None, task_group_id=None, **kwargs) -> dict:
@@ -254,13 +267,13 @@ class PlutioAPI:
         url = f"{self.BASE_URL}/tasks/{task_id}"
         payload = self.update_payload(**kwargs)
 
-        return http_request("PUT", url, headers=self._headers(), json_body=payload)
+        return self._api("PUT", url, json_body=payload)
     
     def list_people(self, skip: int = 0, limit: int = 50) -> list:
         """List all people/users in workspace"""
         url = f"{self.BASE_URL}/people"
         params = {"skip": skip, "limit": limit}
-        data = http_request("GET", url, headers=self._headers(), params=params)
+        data = self._api("GET", url, params=params)
         # API returns list directly
         return data if isinstance(data, list) else data.get("data", [])
 

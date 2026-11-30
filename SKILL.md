@@ -1,7 +1,8 @@
 ---
 name: plutio
 description: Manage Plutio projects and tasks. Use when you need to list projects or tasks, create a task, or update or close a task in Plutio (task/project management platform). Also lists workspace members (names, emails, IDs) so a task can be assigned. Task creation reliably sets title, board and group; other fields depend on what the Plutio API accepts.
-permissions: ["env", "network", "file_read", "file_write"]
+allowed-tools: ["exec"]
+permissions: ["shell", "env", "network", "file_read", "file_write"]
 metadata:
   openclaw:
     homepage: https://github.com/GrewingM/openclaw-skill-plutio
@@ -37,7 +38,7 @@ Integrate with [Plutio](https://plutio.com/) for project and task management via
 - **Plutio workspace** (the subdomain you configure): projects, tasks, and people. `list-people` returns workspace members' names, email addresses and IDs; use it only to find the person a task should be assigned to, and don't repeat email addresses unless the user asks for them.
 - **Network:** only `https://api.plutio.com/v1.11` (redirects are refused, so the token never goes anywhere else).
 - **Environment:** `PLUTIO_SUBDOMAIN`, `PLUTIO_APP_KEY`, `PLUTIO_SECRET`.
-- **Local file:** `~/.config/plutio/token.json`. On Linux and macOS it is created with mode 0600 (readable only by your user) and an existing looser file is tightened first; on Windows file modes don't apply, so it gets the permissions of your user profile folder, which other standard users can't read by default. It holds the short-lived access token (about one hour), its expiry and a SHA-256 hash of the credentials (to notice when they change). The app key and secret themselves are never written to disk.
+- **Local file:** `~/.config/plutio/token.json`. On Linux and macOS it is created with mode 0600 (readable only by your user) and an existing looser file is tightened first; on Windows file modes don't apply, so it gets the permissions of your user profile folder, which other standard users can't read by default. It holds the short-lived OAuth token (about one hour), its expiry and a SHA-256 hash of the credentials (to notice when they change). The app key and secret themselves are never written to disk.
 - It sends nothing anywhere else: no messages, notifications or uploads.
 
 ## Changes need the user's go-ahead
