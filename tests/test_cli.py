@@ -78,6 +78,9 @@ class MockPlutio(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _token_rejected(self):
+        return (self.headers.get("Authorization") or "").removeprefix("Bearer ") in MockPlutio.rejected_tokens
+
     def _record(self, body=""):
         MockPlutio.requests.append({
             "method": self.command, "path": self.path, "body": body,
@@ -94,6 +97,8 @@ class MockPlutio(BaseHTTPRequestHandler):
                 self._send(401, {"error": "invalid_client"})
             else:
                 self._send(200, {"access_token": ACCESS_TOKEN, "expires_in": 3600})
+        elif self._token_rejected():
+            self._send(401, {"error": "invalid_token"})
         else:
             self._send(200, {"_id": "t1", "title": json.loads(body)["title"]})
 
@@ -104,6 +109,8 @@ class MockPlutio(BaseHTTPRequestHandler):
             return
         if self.path.endswith("/oauth/token"):
             self._send(200, {"access_token": ACCESS_TOKEN, "expires_in": 3600})
+        elif self._token_rejected():
+            self._send(401, {"error": "invalid_token"})
         else:
             self._send(200, {"_id": "t1", "title": "T", "status": json.loads(body).get("status", "open")})
 
@@ -111,7 +118,7 @@ class MockPlutio(BaseHTTPRequestHandler):
         self._record()
         if self._redirected():
             return
-        if (self.headers.get("Authorization") or "").removeprefix("Bearer ") in MockPlutio.rejected_tokens:
+        if self._token_rejected():
             self._send(401, {"error": "invalid_token"})
             return
         self._send(200, [{"_id": "p1", "name": "Project", "status": {"title": "In progress"}}])
@@ -431,6 +438,47 @@ class CliTest(unittest.TestCase):
         self.assertEqual(sum(q["path"].endswith("/oauth/token") for q in MockPlutio.requests), 1)
         self.assertEqual(json.loads(cache.read_text())["token"], ACCESS_TOKEN)  # the cache holds the new token
         self.assert_no_leak(r)
+
+    def _confirmed_write(self, args):
+        """Preview a change, then run it with its code; return (result, writes, oauth calls, preview)."""
+        preview = json.loads(self.run_cli(args + ["--dry-run"], devnull_stdin=True).stdout)
+        r = self.run_cli(args + ["--confirm", preview["confirm"]], env={"PLUTIO_APP_KEY": APP_KEY, "PLUTIO_SECRET": SECRET})
+        writes = [q for q in MockPlutio.requests if q["method"] in ("POST", "PUT") and not q["path"].endswith("/oauth/token")]
+        oauth = sum(q["path"].endswith("/oauth/token") for q in MockPlutio.requests)
+        return r, writes, oauth, preview
+
+    WRITES = (["--subdomain", "acme", "create-task", "--title", "Notes", "--board-id", "b1", "--group-id", "g1"],
+              ["--subdomain", "acme", "update-task", "--task-id", "t1", "--status", "closed"])
+
+    def test_confirmed_write_with_rejected_cached_token_is_replayed_unchanged(self):
+        for args in self.WRITES:
+            with self.subTest(args[2]):
+                MockPlutio.requests.clear()
+                self._write_cache("stale-token")
+                MockPlutio.rejected_tokens = {"stale-token"}
+                r, writes, oauth, preview = self._confirmed_write(args)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertEqual(oauth, 1, "exactly one renewal")
+                self.assertEqual([w["auth"] for w in writes], ["Bearer stale-token", f"Bearer {ACCESS_TOKEN}"])
+                first, retry = writes
+                self.assertEqual((retry["method"], retry["path"]), (first["method"], first["path"]))
+                self.assertEqual(json.loads(retry["body"]), json.loads(first["body"]))
+                self.assertEqual(json.loads(retry["body"]), preview["change"], "the approved change, nothing else")
+                self.assertEqual(first["method"], preview["method"])
+                self.assert_no_leak(r)
+
+    def test_confirmed_write_stops_when_the_new_token_is_rejected_too(self):
+        for args in self.WRITES:
+            with self.subTest(args[2]):
+                MockPlutio.requests.clear()
+                self._write_cache("stale-token")
+                MockPlutio.rejected_tokens = {"stale-token", ACCESS_TOKEN}
+                r, writes, oauth, _ = self._confirmed_write(args)
+                self.assertEqual(r.returncode, 1)
+                self.assertIn("401", r.stderr)
+                self.assertEqual((len(writes), oauth), (2, 1), "one write, one renewal, one replay, then stop")
+                self.assertNotIn(ACCESS_TOKEN, r.stdout + r.stderr)
+                self.assert_no_leak(r)
 
     def test_rejected_new_token_is_not_retried_again(self):
         self._write_cache("stale-token")
